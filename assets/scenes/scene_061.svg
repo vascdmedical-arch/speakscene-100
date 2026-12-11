@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#dcfce7"/>
+      <stop offset="100%" stop-color="#4ade80"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="14" stdDeviation="20" flood-color="#0f172a" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  
+        <circle cx="907" cy="150" r="64" fill="#fff" fill-opacity="0.72"/>
+        <path d="M0 540 L260 280 L520 540 Z" fill="#15803d" fill-opacity="0.45"/>
+        <path d="M340 540 L680 210 L1020 540 Z" fill="#14532d" fill-opacity="0.55"/>
+        <path d="M780 540 L1080 290 L1280 540 Z" fill="#15803d" fill-opacity="0.38"/>
+        <rect x="0" y="510" width="1280" height="210" fill="#14532d" fill-opacity="0.75"/>
+        
+
+  <!-- Central Editorial Scene Card -->
+  <rect x="64" y="96" width="1152" height="432" rx="28" fill="#f0fdf4" fill-opacity="0.92" filter="url(#shadow)"/>
+  <rect x="64" y="96" width="18" height="432" rx="9" fill="#15803d"/>
+
+  <!-- Scene Badge -->
+  <rect x="96" y="132" width="132" height="44" rx="22" fill="#15803d"/>
+  <text x="162" y="161" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" fill="#ffffff">SCENE #061</text>
+
+  <rect x="242" y="132" width="100" height="44" rx="22" fill="#0f172a" fill-opacity="0.1"/>
+  <text x="292" y="161" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="700" fill="#334155">CEFR A2</text>
+
+  <!-- Large Category Emblem -->
+  <circle cx="1105" cy="212" r="68" fill="#15803d" fill-opacity="0.14"/>
+  <text x="1105" y="236" text-anchor="middle" font-size="66">🌸</text>
+
+  <!-- Titles -->
+  <text x="96" y="248" font-family="system-ui, -apple-system, Hiragino Sans, sans-serif" font-size="52" font-weight="800" fill="#0f172a">満開の桜でお花見</text>
+  <text x="96" y="302" font-family="system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#15803d">Cherry Blossom Picnic</text>
+
+  <!-- Scene Visual Brief -->
+  <text x="96" y="375" font-family="system-ui, -apple-system, sans-serif" font-size="25" fill="#1e293b" fill-opacity="0.88">Friends and families enjoying a joyful hanami picnic on blue and</text><text x="96" y="413" font-family="system-ui, -apple-system, sans-serif" font-size="25" fill="#1e293b" fill-opacity="0.88">plaid blankets beneath fully blooming pink cherry blossom trees</text><text x="96" y="451" font-family="system-ui, -apple-system, sans-serif" font-size="25" fill="#1e293b" fill-opacity="0.88">with petals drifting in the spring breeze</text>
+
+  <!-- Bottom Keywords Bar -->
+  <rect x="96" y="582" width="254" height="46" rx="23" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-opacity="0.35"/><text x="223.0" y="612" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600" fill="#ffffff">cherry blossoms</text><rect x="366" y="582" width="240" height="46" rx="23" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-opacity="0.35"/><text x="486.0" y="612" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600" fill="#ffffff">picnic blanket</text><rect x="622" y="582" width="170" height="46" rx="23" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-opacity="0.35"/><text x="707.0" y="612" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600" fill="#ffffff">bento box</text><rect x="808" y="582" width="240" height="46" rx="23" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-opacity="0.35"/><text x="928.0" y="612" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600" fill="#ffffff">petals falling</text>
+</svg>

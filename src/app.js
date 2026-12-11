@@ -1,0 +1,988 @@
+import { CATEGORIES, SCENES, getCategoryMeta } from './scenes.js';
+import { AudioIOManager } from './audio.js?v=4';
+import { GeminiLiveCoachClient, imageElementToJpegBase64 } from './liveClient.js?v=4';
+
+const STORAGE_KEYS = {
+  settings: 'speakscene100_settings_v1',
+  completed: 'speakscene100_completed_v1',
+  lastScene: 'speakscene100_last_scene_v1',
+};
+
+const state = {
+  currentSceneId: 3, // Start on an AI-illustrated scene (#003 Rainy Crosswalk)
+  aiImagesMap: {},
+  completedIds: new Set(),
+  settings: {
+    apiKey: '',
+    model: 'auto',
+    voiceName: 'Kore',
+    coachMode: 'bilingual',
+    speechSpeed: 0.8,
+  },
+  isConnected: false,
+  isConnecting: false,
+  isMuted: false,
+  hintVisible: true,
+  feedbackCards: [],
+  transcripts: [],
+  activeUserBubbleIdx: null,
+  activeAiBubbleIdx: null,
+  galleryCategory: 'all',
+  galleryLevel: 'all',
+  galleryStatus: 'all',
+  gallerySearch: '',
+  isGeneratingImage: false,
+};
+
+// DOM references
+const el = {
+  progressText: document.getElementById('progressText'),
+  openGalleryBtn: document.getElementById('openGalleryBtn'),
+  openMobileBtn: document.getElementById('openMobileBtn'),
+  openSettingsBtn: document.getElementById('openSettingsBtn'),
+  mobileModal: document.getElementById('mobileModal'),
+  closeMobileBtn: document.getElementById('closeMobileBtn'),
+  mobileUrlText: document.getElementById('mobileUrlText'),
+  copyMobileUrlBtn: document.getElementById('copyMobileUrlBtn'),
+  sceneNumberBadge: document.getElementById('sceneNumberBadge'),
+  sceneCategoryBadge: document.getElementById('sceneCategoryBadge'),
+  sceneLevelBadge: document.getElementById('sceneLevelBadge'),
+  prevSceneBtn: document.getElementById('prevSceneBtn'),
+  randomSceneBtn: document.getElementById('randomSceneBtn'),
+  nextSceneBtn: document.getElementById('nextSceneBtn'),
+  toggleDoneBtn: document.getElementById('toggleDoneBtn'),
+  sceneTitleJa: document.getElementById('sceneTitleJa'),
+  sceneTitleEn: document.getElementById('sceneTitleEn'),
+  imageFrame: document.getElementById('imageFrame'),
+  sceneImage: document.getElementById('sceneImage'),
+  liveBadge: document.getElementById('liveBadge'),
+  zoomImageBtn: document.getElementById('zoomImageBtn'),
+  toggleHintBtn: document.getElementById('toggleHintBtn'),
+  hintBody: document.getElementById('hintBody'),
+  starterQuestion: document.getElementById('starterQuestion'),
+  keywordChips: document.getElementById('keywordChips'),
+  connectBtn: document.getElementById('connectBtn'),
+  connectBtnLabel: document.getElementById('connectBtnLabel'),
+  muteBtn: document.getElementById('muteBtn'),
+  sendTurnEndBtn: document.getElementById('sendTurnEndBtn'),
+  connectionDot: document.getElementById('connectionDot'),
+  connectionStatusText: document.getElementById('connectionStatusText'),
+  micMeter: document.getElementById('micMeter'),
+  aiMeter: document.getElementById('aiMeter'),
+  speedValueBadge: document.getElementById('speedValueBadge'),
+  speedSlider: document.getElementById('speedSlider'),
+  speedPills: Array.from(document.querySelectorAll('.speed-pill')),
+  quickChips: Array.from(document.querySelectorAll('.quick-chip')),
+  textForm: document.getElementById('textForm'),
+  textInput: document.getElementById('textInput'),
+  sendTextBtn: document.getElementById('sendTextBtn'),
+  tabBtns: Array.from(document.querySelectorAll('.tab-btn')),
+  feedbackPanel: document.getElementById('feedbackPanel'),
+  transcriptPanel: document.getElementById('transcriptPanel'),
+  feedbackList: document.getElementById('feedbackList'),
+  feedbackCountBadge: document.getElementById('feedbackCountBadge'),
+  transcriptList: document.getElementById('transcriptList'),
+  galleryModal: document.getElementById('galleryModal'),
+  closeGalleryBtn: document.getElementById('closeGalleryBtn'),
+  categoryPills: document.getElementById('categoryPills'),
+  sceneSearchInput: document.getElementById('sceneSearchInput'),
+  levelFilterSelect: document.getElementById('levelFilterSelect'),
+  statusFilterSelect: document.getElementById('statusFilterSelect'),
+  galleryGrid: document.getElementById('galleryGrid'),
+  settingsModal: document.getElementById('settingsModal'),
+  closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+  cancelSettingsBtn: document.getElementById('cancelSettingsBtn'),
+  settingsForm: document.getElementById('settingsForm'),
+  apiKeyInput: document.getElementById('apiKeyInput'),
+  modelSelect: document.getElementById('modelSelect'),
+  voiceSelect: document.getElementById('voiceSelect'),
+  coachModeSelect: document.getElementById('coachModeSelect'),
+  lightboxModal: document.getElementById('lightboxModal'),
+  closeLightboxBtn: document.getElementById('closeLightboxBtn'),
+  lightboxImage: document.getElementById('lightboxImage'),
+  lightboxCaption: document.getElementById('lightboxCaption'),
+  toast: document.getElementById('toast'),
+};
+
+// Inject "Generate AI Illustration" button on image frame for SVG scenes
+const genAiImgBtn = document.createElement('button');
+genAiImgBtn.className = 'btn btn-secondary';
+genAiImgBtn.type = 'button';
+genAiImgBtn.style.cssText =
+  'position:absolute;bottom:12px;left:12px;padding:6px 12px;font-size:0.78rem;background:rgba(15,23,42,0.82);backdrop-filter:blur(6px);';
+genAiImgBtn.textContent = '✨ このシーンをAIイラスト化';
+genAiImgBtn.hidden = true;
+el.imageFrame.appendChild(genAiImgBtn);
+
+let toastTimer = null;
+function showToast(msg, duration = 3000) {
+  el.toast.textContent = msg;
+  el.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.toast.hidden = true;
+  }, duration);
+}
+
+function getCurrentScene() {
+  return SCENES.find((s) => s.id === state.currentSceneId) || SCENES[0];
+}
+
+function getSceneImageSrc(scene) {
+  if (state.aiImagesMap[scene.paddedId]) {
+    return state.aiImagesMap[scene.paddedId];
+  }
+  return `assets/scenes/scene_${scene.paddedId}.svg`;
+}
+
+function hasAiImage(scene) {
+  return Boolean(state.aiImagesMap[scene.paddedId]);
+}
+
+function loadPersistedState() {
+  try {
+    const savedSettings = JSON.parse(localStorage.getItem(STORAGE_KEYS.settings) || '{}');
+    state.settings = { ...state.settings, ...savedSettings };
+  } catch {
+    // ignore
+  }
+  try {
+    const savedDone = JSON.parse(localStorage.getItem(STORAGE_KEYS.completed) || '[]');
+    state.completedIds = new Set(savedDone);
+  } catch {
+    // ignore
+  }
+  const savedScene = Number(localStorage.getItem(STORAGE_KEYS.lastScene));
+  if (savedScene >= 1 && savedScene <= SCENES.length) {
+    state.currentSceneId = savedScene;
+  }
+}
+
+function saveCompleted() {
+  localStorage.setItem(STORAGE_KEYS.completed, JSON.stringify(Array.from(state.completedIds)));
+  el.progressText.textContent = `${state.completedIds.size} / ${SCENES.length} 完了`;
+}
+
+function saveSettings() {
+  localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(state.settings));
+}
+
+// IndexedDB helper for persisting user-generated AI images on static hosting (GitHub Pages)
+function openImageCacheDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('speakscene100_images_v1', 1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore('images');
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function loadCachedAiImagesFromIDB() {
+  try {
+    const db = await openImageCacheDB();
+    return await new Promise((resolve) => {
+      const tx = db.transaction('images', 'readonly');
+      const store = tx.objectStore('images');
+      const out = {};
+      const req = store.openCursor();
+      req.onsuccess = (e) => {
+        const cursor = e.target.result;
+        if (cursor) {
+          out[cursor.key] = cursor.value;
+          cursor.continue();
+        } else {
+          resolve(out);
+        }
+      };
+      req.onerror = () => resolve({});
+    });
+  } catch {
+    return {};
+  }
+}
+
+async function saveAiImageToIDB(paddedId, dataUrl) {
+  try {
+    const db = await openImageCacheDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('images', 'readwrite');
+      tx.objectStore('images').put(dataUrl, paddedId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // ignore
+  }
+}
+
+async function fetchServerMetadata() {
+  let loaded = false;
+  // 1. Try local server.py dynamic endpoint first
+  try {
+    const res = await fetch('api/scene-images');
+    if (res.ok) {
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const data = await res.json();
+        state.aiImagesMap = { ...(data.aiImages || {}) };
+        loaded = true;
+      }
+    }
+  } catch {
+    // static hosting fallback
+  }
+
+  // 2. Fallback to static manifest.json for GitHub Pages / static hosts
+  if (!loaded) {
+    try {
+      const res = await fetch('assets/scenes/manifest.json');
+      if (res.ok) {
+        const data = await res.json();
+        state.aiImagesMap = { ...(data.aiImages || {}) };
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  // 3. Merge any AI images generated in-browser and saved in IndexedDB
+  const cached = await loadCachedAiImagesFromIDB();
+  state.aiImagesMap = { ...state.aiImagesMap, ...cached };
+
+  if (!state.settings.apiKey && (location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
+    try {
+      const res = await fetch('api/env-key');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.apiKey) {
+          state.settings.apiKey = data.apiKey;
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function renderScene() {
+  const scene = getCurrentScene();
+  const cat = getCategoryMeta(scene.category);
+
+  el.sceneNumberBadge.textContent = `#${scene.paddedId}`;
+  el.sceneCategoryBadge.textContent = `${cat.icon} ${cat.label}`;
+  el.sceneLevelBadge.textContent = `CEFR ${scene.level}`;
+  el.sceneTitleJa.textContent = scene.titleJa;
+  el.sceneTitleEn.textContent = scene.titleEn;
+
+  el.sceneImage.src = getSceneImageSrc(scene);
+  el.sceneImage.alt = `${scene.titleJa} (${scene.titleEn})`;
+  genAiImgBtn.hidden = hasAiImage(scene);
+
+  el.starterQuestion.textContent = `Q. ${scene.starterQuestion}`;
+  el.keywordChips.innerHTML = '';
+  for (const kw of scene.keywords) {
+    const span = document.createElement('span');
+    span.className = 'keyword-chip';
+    span.textContent = kw;
+    el.keywordChips.appendChild(span);
+  }
+
+  const isDone = state.completedIds.has(scene.id);
+  el.toggleDoneBtn.textContent = isDone ? '✓ 完了済み' : '✓ 完了にする';
+  el.toggleDoneBtn.classList.toggle('is-done', isDone);
+
+  localStorage.setItem(STORAGE_KEYS.lastScene, String(scene.id));
+  el.progressText.textContent = `${state.completedIds.size} / ${SCENES.length} 完了`;
+}
+
+function renderFeedbackCards() {
+  el.feedbackCountBadge.textContent = String(state.feedbackCards.length);
+  if (state.feedbackCards.length === 0) {
+    el.feedbackList.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">🎯</div>
+        <h3>ここに添削＆お助けカードが表示されます</h3>
+        <p>
+          「Gemini Live で練習を開始」を押して、左の画像を英語で説明してみましょう。<br />
+          対話の中で<strong>より自然な言い換え表現</strong>と<strong>発音のコツ</strong>をカードにまとめます。<br />
+          言葉に詰まったら、声で「〇〇って英語で何て言う？」と聞くか、<strong>「🆘 表現が思いつかない」</strong>ボタンを押してください！
+        </p>
+        <div class="tip-box">
+          🎧 <strong>おすすめ：</strong>イヤホン・ヘッドホンを使うと、自分の声とコーチの声が干渉せず、対話形式のキャッチボールが快適です。
+        </div>
+      </div>`;
+    return;
+  }
+
+  el.feedbackList.innerHTML = '';
+  for (const item of [...state.feedbackCards].reverse()) {
+    if (item._kind === 'phrase_help') {
+      const div = document.createElement('article');
+      div.className = 'phrase-help-card';
+
+      const header = document.createElement('div');
+      header.className = 'ph-header';
+      header.innerHTML = '<span class="ph-badge">💡 お助け表現フレーズ</span>';
+      div.appendChild(header);
+
+      if (item.situation) {
+        const sit = document.createElement('div');
+        sit.className = 'ph-situation';
+        sit.textContent = item.situation;
+        div.appendChild(sit);
+      }
+
+      const list = document.createElement('div');
+      list.className = 'ph-list';
+      for (const p of item.phrases || []) {
+        const row = document.createElement('div');
+        row.className = 'ph-item';
+        const en = document.createElement('div');
+        en.className = 'ph-en';
+        en.textContent = p.english || '';
+        row.appendChild(en);
+
+        if (p.japanese) {
+          const ja = document.createElement('div');
+          ja.className = 'ph-ja';
+          ja.textContent = p.japanese;
+          row.appendChild(ja);
+        }
+        if (p.pronunciation) {
+          const pr = document.createElement('div');
+          pr.className = 'ph-pron';
+          pr.textContent = `🗣️ ${p.pronunciation}`;
+          row.appendChild(pr);
+        }
+        list.appendChild(row);
+      }
+      div.appendChild(list);
+
+      if (item.try_saying) {
+        const tryBox = document.createElement('div');
+        tryBox.className = 'ph-try';
+        tryBox.textContent = `🎙️ まず言ってみよう: "${item.try_saying}"`;
+        div.appendChild(tryBox);
+      }
+
+      el.feedbackList.appendChild(div);
+      continue;
+    }
+
+    const card = item;
+    const expScore = Math.max(0, Math.min(100, Math.round(Number(card.score_expression) || 0)));
+    const pronScore = Math.max(0, Math.min(100, Math.round(Number(card.score_pronunciation) || 0)));
+
+    const div = document.createElement('article');
+    div.className = 'feedback-card';
+    div.innerHTML = `
+      <div class="fc-scores">
+        <div class="score-box">
+          <div class="score-head"><span>表現・文法</span><span class="score-val">${expScore}点</span></div>
+          <div class="score-bar"><div class="score-bar-fill" style="width:${expScore}%;background:#10b981"></div></div>
+        </div>
+        <div class="score-box">
+          <div class="score-head"><span>発音・流暢さ</span><span class="score-val">${pronScore}点</span></div>
+          <div class="score-bar"><div class="score-bar-fill" style="width:${pronScore}%;background:#f59e0b"></div></div>
+        </div>
+      </div>
+      <div class="fc-block">
+        <div class="fc-label">あなたの発話</div>
+        <div class="fc-utterance"></div>
+      </div>
+      <div class="fc-block">
+        <div class="fc-label">✨ より自然な英語表現</div>
+        <div class="fc-natural"></div>
+      </div>
+      <div class="fc-block">
+        <div class="fc-label">📘 文法・語彙のポイント</div>
+        <div class="fc-grammar"></div>
+      </div>
+      <div class="fc-block">
+        <div class="fc-label">🗣️ 発音・イントネーション添削</div>
+        <div class="fc-pron"></div>
+      </div>
+      ${card.encouragement ? '<div class="fc-encourage"></div>' : ''}
+    `;
+
+    div.querySelector('.fc-utterance').textContent = card.user_utterance || '';
+    div.querySelector('.fc-natural').textContent = card.natural_expression || '';
+    div.querySelector('.fc-grammar').textContent = card.grammar_tip || '';
+    div.querySelector('.fc-pron').textContent = card.pronunciation_tip || '';
+    if (card.encouragement) {
+      div.querySelector('.fc-encourage').textContent = `🌟 ${card.encouragement}`;
+    }
+
+    el.feedbackList.appendChild(div);
+  }
+}
+
+function renderTranscripts() {
+  if (state.transcripts.length === 0) {
+    el.transcriptList.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">💬</div>
+        <h3>リアルタイム会話ログ</h3>
+        <p>セッションを開始すると、あなたの発話と Gemini Live コーチの返答がリアルタイムで文字起こしされます。</p>
+      </div>`;
+    return;
+  }
+
+  el.transcriptList.innerHTML = '';
+  for (const item of state.transcripts) {
+    const div = document.createElement('div');
+    div.className = `msg-bubble ${item.role === 'user' ? 'msg-user' : 'msg-ai'}`;
+    const roleSpan = document.createElement('span');
+    roleSpan.className = 'msg-role';
+    roleSpan.textContent = item.role === 'user' ? 'あなた' : 'Gemini Live コーチ';
+    const textNode = document.createTextNode(item.text);
+    div.appendChild(roleSpan);
+    div.appendChild(textNode);
+    el.transcriptList.appendChild(div);
+  }
+  el.transcriptPanel.scrollTop = el.transcriptPanel.scrollHeight;
+}
+
+function appendTranscript(role, deltaText) {
+  if (!deltaText) return;
+  const key = role === 'user' ? 'activeUserBubbleIdx' : 'activeAiBubbleIdx';
+  if (state[key] === null || state.transcripts[state[key]]?.role !== role) {
+    state.transcripts.push({ role, text: deltaText });
+    state[key] = state.transcripts.length - 1;
+  } else {
+    state.transcripts[state[key]].text += deltaText;
+  }
+  renderTranscripts();
+}
+
+function updateConnectionUI(status, detail = '') {
+  state.isConnecting = status === 'connecting';
+  state.isConnected = status === 'connected';
+
+  el.connectionDot.className = 'status-dot ' + (
+    status === 'connected' ? 'dot-live' : status === 'connecting' ? 'dot-connecting' : 'dot-idle'
+  );
+
+  if (status === 'connecting') {
+    el.connectionStatusText.textContent = 'Gemini Live に接続中...';
+    el.connectBtn.disabled = true;
+    el.connectBtnLabel.textContent = '接続中...';
+  } else if (status === 'connected') {
+    const activeModel = detail || state.settings.model;
+    el.connectionStatusText.textContent = `接続中 (${activeModel}) — 英語で画像を説明してみてください！`;
+    el.connectBtn.disabled = false;
+    el.connectBtn.classList.remove('btn-primary');
+    el.connectBtn.classList.add('btn-danger');
+    el.connectBtnLabel.textContent = 'セッションを終了';
+    el.liveBadge.hidden = false;
+  } else {
+    el.connectionStatusText.textContent = detail
+      ? `切断されました (${detail})`
+      : '待機中（画像を選んで開始してください）';
+    el.connectBtn.disabled = false;
+    el.connectBtn.classList.remove('btn-danger');
+    el.connectBtn.classList.add('btn-primary');
+    el.connectBtnLabel.textContent = 'Gemini Live で練習を開始';
+    el.liveBadge.hidden = true;
+  }
+
+  const active = state.isConnected;
+  el.muteBtn.disabled = !active;
+  el.sendTurnEndBtn.disabled = !active;
+  el.textInput.disabled = !active;
+  el.sendTextBtn.disabled = !active;
+  el.quickChips.forEach((btn) => {
+    btn.disabled = !active;
+  });
+}
+
+// Audio & Live Client Instances
+const audioManager = new AudioIOManager({
+  onPcmChunk: (base64Pcm) => {
+    liveClient.sendAudioChunk(base64Pcm);
+  },
+  onMicLevel: (level) => {
+    el.micMeter.style.width = `${Math.round(level * 100)}%`;
+  },
+  onAiLevel: (level) => {
+    el.aiMeter.style.width = `${Math.round(level * 100)}%`;
+  },
+});
+
+const liveClient = new GeminiLiveCoachClient({
+  onStatusChange: (status, reason) => {
+    updateConnectionUI(status, reason);
+    if (status === 'disconnected') {
+      audioManager.stopAll();
+    }
+  },
+  onAudioChunk: (base64Pcm24k) => {
+    audioManager.playPcm24kBase64(base64Pcm24k);
+  },
+  onInputTranscript: (text) => {
+    state.activeAiBubbleIdx = null;
+    appendTranscript('user', text);
+  },
+  onOutputTranscript: (text) => {
+    state.activeUserBubbleIdx = null;
+    appendTranscript('ai', text);
+  },
+  onTurnComplete: () => {
+    audioManager.flushPlayback();
+    state.activeUserBubbleIdx = null;
+    state.activeAiBubbleIdx = null;
+  },
+  onInterrupted: () => {
+    audioManager.clearPlaybackQueue();
+    state.activeAiBubbleIdx = null;
+  },
+  onFeedbackCard: (card) => {
+    state.feedbackCards.push({ ...card, _kind: 'feedback' });
+    renderFeedbackCards();
+    showToast('✨ 新しい表現・発音添削カードが届きました');
+  },
+  onPhraseHelp: (help) => {
+    state.feedbackCards.push({ ...help, _kind: 'phrase_help' });
+    renderFeedbackCards();
+    showToast('💡 お助け表現フレーズが届きました');
+  },
+  onError: (msg) => {
+    showToast(`エラー: ${msg}`, 5000);
+  },
+});
+
+async function startSession() {
+  if (!state.settings.apiKey) {
+    showToast('まず設定から Gemini API キーを入力してください');
+    openSettingsModal();
+    return;
+  }
+
+  try {
+    state.feedbackCards = [];
+    state.transcripts = [];
+    state.activeUserBubbleIdx = null;
+    state.activeAiBubbleIdx = null;
+    renderFeedbackCards();
+    renderTranscripts();
+
+    updateConnectionUI('connecting');
+    audioManager.ensurePlayContext();
+    await audioManager.startMic();
+
+    const scene = getCurrentScene();
+    audioManager.setPlaybackSpeed(state.settings.speechSpeed || 0.8);
+    await liveClient.connect({
+      apiKey: state.settings.apiKey,
+      scene,
+      voiceName: state.settings.voiceName,
+      coachMode: state.settings.coachMode,
+      model: state.settings.model,
+      speechSpeed: state.settings.speechSpeed || 0.8,
+    });
+
+    // Send the current scene image frame so Gemini Live actually sees the picture
+    try {
+      const base64Jpeg = await imageElementToJpegBase64(el.sceneImage, 1024);
+      liveClient.sendImageFrame(base64Jpeg);
+    } catch (err) {
+      console.warn('Could not encode scene image:', err);
+    }
+
+    // Prompt the coach to open the session warmly
+    liveClient.sendText(
+      `I just showed you the picture for Scene #${scene.paddedId} ("${scene.titleEn}"). Please greet me briefly and invite me to describe what I see in English.`
+    );
+  } catch (err) {
+    console.error(err);
+    await audioManager.stopAll();
+    updateConnectionUI('disconnected', err.message || '接続に失敗しました');
+    showToast(err.message || '接続に失敗しました', 6000);
+  }
+}
+
+async function stopSession() {
+  liveClient.disconnect();
+  await audioManager.stopAll();
+  state.isMuted = false;
+  el.muteBtn.textContent = '🎤 マイク ON';
+  updateConnectionUI('disconnected');
+}
+
+function selectScene(sceneId) {
+  if (state.isConnected) {
+    stopSession();
+  }
+  state.currentSceneId = sceneId;
+  state.feedbackCards = [];
+  state.transcripts = [];
+  renderScene();
+  renderFeedbackCards();
+  renderTranscripts();
+}
+
+// On-demand AI Image Generation for current scene using user's Gemini API key
+async function generateAiImageForCurrentScene() {
+  if (state.isGeneratingImage) return;
+  if (!state.settings.apiKey) {
+    showToast('AI画像を生成するには、まず設定で Gemini API キーを入力してください');
+    openSettingsModal();
+    return;
+  }
+
+  const scene = getCurrentScene();
+  state.isGeneratingImage = true;
+  genAiImgBtn.disabled = true;
+  genAiImgBtn.textContent = '⏳ AIイラスト生成中...';
+
+  try {
+    const { GoogleGenAI } = await import('https://esm.sh/@google/genai@latest');
+    const ai = new GoogleGenAI({ apiKey: state.settings.apiKey.trim() });
+    const prompt = `16:9 widescreen warm vivid editorial illustration for English picture description practice. NO text, NO labels, NO letters, NO watermarks. Scene: ${scene.imagePrompt}`;
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-nano-banana-2.1',
+      input: prompt,
+      response_modalities: ['image'],
+      generation_config: {
+        image_config: { aspect_ratio: '16:9' },
+      },
+    });
+
+    const imgObj = interaction?.output_image;
+    const base64Data = imgObj?.data;
+    if (!base64Data) {
+      throw new Error('画像データが返されませんでした。');
+    }
+
+    // Persist to local disk via server.py if running locally, otherwise persist in IndexedDB (GitHub Pages)
+    let savedToServer = false;
+    try {
+      const saveRes = await fetch('api/save-scene-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paddedId: scene.paddedId, base64: base64Data }),
+      });
+      if (saveRes.ok) {
+        const ct = saveRes.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const saved = await saveRes.json();
+          state.aiImagesMap[scene.paddedId] = `${saved.path}?t=${Date.now()}`;
+          savedToServer = true;
+        }
+      }
+    } catch {
+      // static host
+    }
+
+    if (!savedToServer) {
+      const dataUrl = `data:image/jpeg;base64,${base64Data}`;
+      state.aiImagesMap[scene.paddedId] = dataUrl;
+      await saveAiImageToIDB(scene.paddedId, dataUrl);
+    }
+
+    renderScene();
+    showToast(`✨ シーン #${scene.paddedId} の高精細AIイラストを保存しました！`);
+  } catch (err) {
+    console.error(err);
+    showToast(`AI画像生成エラー: ${err.message || err}`, 5000);
+  } finally {
+    state.isGeneratingImage = false;
+    genAiImgBtn.disabled = false;
+    genAiImgBtn.textContent = '✨ このシーンをAIイラスト化';
+  }
+}
+
+// Gallery rendering
+function renderCategoryPills() {
+  el.categoryPills.innerHTML = '';
+  for (const cat of CATEGORIES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `cat-pill ${state.galleryCategory === cat.id ? 'active' : ''}`;
+    btn.textContent = `${cat.icon} ${cat.label}`;
+    btn.addEventListener('click', () => {
+      state.galleryCategory = cat.id;
+      renderCategoryPills();
+      renderGalleryGrid();
+    });
+    el.categoryPills.appendChild(btn);
+  }
+}
+
+function renderGalleryGrid() {
+  const q = state.gallerySearch.trim().toLowerCase();
+  const filtered = SCENES.filter((s) => {
+    if (state.galleryCategory !== 'all' && s.category !== state.galleryCategory) return false;
+    if (state.galleryLevel !== 'all' && s.level !== state.galleryLevel) return false;
+    const done = state.completedIds.has(s.id);
+    if (state.galleryStatus === 'done' && !done) return false;
+    if (state.galleryStatus === 'todo' && done) return false;
+    if (q) {
+      const hay = `${s.paddedId} ${s.titleJa} ${s.titleEn} ${s.keywords.join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  el.galleryGrid.innerHTML = '';
+  if (filtered.length === 0) {
+    el.galleryGrid.innerHTML = '<p style="grid-column:1/-1;text-align:center;color:#94a3b8;padding:32px;">条件に一致するシーンがありません。</p>';
+    return;
+  }
+
+  for (const scene of filtered) {
+    const isDone = state.completedIds.has(scene.id);
+    const isAi = hasAiImage(scene);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `scene-card ${scene.id === state.currentSceneId ? 'is-active' : ''}`;
+    card.innerHTML = `
+      <div class="scene-thumb-wrap">
+        <img src="${getSceneImageSrc(scene)}" alt="${scene.titleJa}" loading="lazy" />
+        <span class="thumb-num">#${scene.paddedId}${isAi ? ' ✨AI' : ''}</span>
+        ${isDone ? '<span class="thumb-done">✓ 完了</span>' : ''}
+      </div>
+      <div class="scene-card-body">
+        <p class="scene-card-title">${scene.titleJa}</p>
+        <p class="scene-card-sub"><span>${scene.titleEn}</span><span>${scene.level}</span></p>
+      </div>
+    `;
+    card.addEventListener('click', () => {
+      selectScene(scene.id);
+      el.galleryModal.hidden = true;
+    });
+    el.galleryGrid.appendChild(card);
+  }
+}
+
+function openSettingsModal() {
+  el.apiKeyInput.value = state.settings.apiKey || '';
+  const validModels = ['auto', 'gemini-4-live', 'gemini-3.8-live'];
+  el.modelSelect.value = validModels.includes(state.settings.model) ? state.settings.model : 'auto';
+  el.voiceSelect.value = state.settings.voiceName || 'Kore';
+  el.coachModeSelect.value = state.settings.coachMode || 'bilingual';
+  el.settingsModal.hidden = false;
+}
+
+// Event bindings
+el.connectBtn.addEventListener('click', () => {
+  if (state.isConnected) {
+    stopSession();
+  } else {
+    startSession();
+  }
+});
+
+el.muteBtn.addEventListener('click', () => {
+  state.isMuted = !state.isMuted;
+  audioManager.setMuted(state.isMuted);
+  el.muteBtn.textContent = state.isMuted ? '🔇 マイク OFF' : '🎤 マイク ON';
+  if (state.isMuted) {
+    liveClient.sendAudioStreamEnd();
+  }
+});
+
+el.sendTurnEndBtn.addEventListener('click', () => {
+  liveClient.sendAudioStreamEnd();
+  showToast('話し終わりを送信しました');
+});
+
+el.quickChips.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const prompt = btn.dataset.prompt;
+    if (prompt && state.isConnected) {
+      appendTranscript('user', `[リクエスト] ${btn.textContent.trim()}`);
+      state.activeUserBubbleIdx = null;
+      liveClient.sendText(prompt);
+    }
+  });
+});
+
+el.textForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const txt = el.textInput.value.trim();
+  if (!txt || !state.isConnected) return;
+  appendTranscript('user', txt);
+  state.activeUserBubbleIdx = null;
+  liveClient.sendText(txt);
+  el.textInput.value = '';
+});
+
+el.prevSceneBtn.addEventListener('click', () => {
+  const prev = state.currentSceneId <= 1 ? SCENES.length : state.currentSceneId - 1;
+  selectScene(prev);
+});
+
+el.nextSceneBtn.addEventListener('click', () => {
+  const next = state.currentSceneId >= SCENES.length ? 1 : state.currentSceneId + 1;
+  selectScene(next);
+});
+
+el.randomSceneBtn.addEventListener('click', () => {
+  const rand = Math.floor(Math.random() * SCENES.length) + 1;
+  selectScene(rand);
+});
+
+el.toggleDoneBtn.addEventListener('click', () => {
+  if (state.completedIds.has(state.currentSceneId)) {
+    state.completedIds.delete(state.currentSceneId);
+  } else {
+    state.completedIds.add(state.currentSceneId);
+  }
+  saveCompleted();
+  renderScene();
+});
+
+el.toggleHintBtn.addEventListener('click', () => {
+  state.hintVisible = !state.hintVisible;
+  el.hintBody.hidden = !state.hintVisible;
+  el.toggleHintBtn.textContent = state.hintVisible ? '隠す' : 'ヒントを見る';
+});
+
+el.tabBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.tab;
+    el.tabBtns.forEach((b) => b.classList.toggle('active', b === btn));
+    el.feedbackPanel.classList.toggle('active', tab === 'feedback');
+    el.transcriptPanel.classList.toggle('active', tab === 'transcript');
+  });
+});
+
+genAiImgBtn.addEventListener('click', generateAiImageForCurrentScene);
+
+el.openGalleryBtn.addEventListener('click', () => {
+  renderCategoryPills();
+  renderGalleryGrid();
+  el.galleryModal.hidden = false;
+});
+el.closeGalleryBtn.addEventListener('click', () => {
+  el.galleryModal.hidden = true;
+});
+el.sceneSearchInput.addEventListener('input', (e) => {
+  state.gallerySearch = e.target.value;
+  renderGalleryGrid();
+});
+el.levelFilterSelect.addEventListener('change', (e) => {
+  state.galleryLevel = e.target.value;
+  renderGalleryGrid();
+});
+el.statusFilterSelect.addEventListener('change', (e) => {
+  state.galleryStatus = e.target.value;
+  renderGalleryGrid();
+});
+
+function formatSpeedLabel(spd) {
+  const s = Number(spd);
+  if (s <= 0.72) return `${s.toFixed(2)}x 超ゆっくり`;
+  if (s <= 0.84) return `${s.toFixed(2)}x ゆっくり`;
+  if (s <= 0.94) return `${s.toFixed(2)}x ややゆっくり`;
+  if (s <= 1.04) return `${s.toFixed(2)}x 標準`;
+  return `${s.toFixed(2)}x 速め`;
+}
+
+function applySpeechSpeed(newSpeed, notifyToast = false) {
+  const spd = Math.max(0.65, Math.min(1.15, Math.round(Number(newSpeed) * 20) / 20));
+  state.settings.speechSpeed = spd;
+  saveSettings();
+  audioManager.setPlaybackSpeed(spd);
+
+  if (el.speedSlider) el.speedSlider.value = String(spd);
+  if (el.speedValueBadge) el.speedValueBadge.textContent = formatSpeedLabel(spd);
+  el.speedPills.forEach((pill) => {
+    pill.classList.toggle('active', Math.abs(Number(pill.dataset.speed) - spd) < 0.02);
+  });
+
+  if (notifyToast) {
+    showToast(`🐢 英語スピードを ${formatSpeedLabel(spd)} に変更しました`);
+  }
+}
+
+el.speedPills.forEach((pill) => {
+  pill.addEventListener('click', () => {
+    applySpeechSpeed(Number(pill.dataset.speed), true);
+  });
+});
+
+if (el.speedSlider) {
+  el.speedSlider.addEventListener('input', (e) => {
+    applySpeechSpeed(Number(e.target.value), false);
+  });
+}
+
+el.openMobileBtn.addEventListener('click', async () => {
+  el.mobileModal.hidden = false;
+  el.mobileUrlText.textContent = window.location.href.split('#')[0];
+  try {
+    const res = await fetch('api/server-info');
+    if (res.ok) {
+      const ct = res.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const info = await res.json();
+        el.mobileUrlText.textContent = info.publicUrl || info.mobileUrl || window.location.href;
+      }
+    }
+  } catch {
+    // Static hosting (GitHub Pages): current URL is already the public mobile URL!
+  }
+});
+el.closeMobileBtn.addEventListener('click', () => {
+  el.mobileModal.hidden = true;
+});
+el.mobileModal.addEventListener('click', (e) => {
+  if (e.target === el.mobileModal) el.mobileModal.hidden = true;
+});
+el.copyMobileUrlBtn.addEventListener('click', async () => {
+  const url = el.mobileUrlText.textContent;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('スマホ用 URL をコピーしました');
+  } catch {
+    showToast('URL を選択してコピーしてください');
+  }
+});
+
+el.openSettingsBtn.addEventListener('click', openSettingsModal);
+el.closeSettingsBtn.addEventListener('click', () => {
+  el.settingsModal.hidden = true;
+});
+el.cancelSettingsBtn.addEventListener('click', () => {
+  el.settingsModal.hidden = true;
+});
+el.settingsForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  state.settings.apiKey = el.apiKeyInput.value.trim();
+  state.settings.model = el.modelSelect.value;
+  state.settings.voiceName = el.voiceSelect.value;
+  state.settings.coachMode = el.coachModeSelect.value;
+  saveSettings();
+  el.settingsModal.hidden = true;
+  showToast('設定を保存しました');
+});
+
+el.zoomImageBtn.addEventListener('click', () => {
+  const scene = getCurrentScene();
+  el.lightboxImage.src = getSceneImageSrc(scene);
+  el.lightboxCaption.textContent = `#${scene.paddedId} ${scene.titleJa} — ${scene.titleEn}`;
+  el.lightboxModal.hidden = false;
+});
+el.closeLightboxBtn.addEventListener('click', () => {
+  el.lightboxModal.hidden = true;
+});
+el.lightboxModal.addEventListener('click', (e) => {
+  if (e.target === el.lightboxModal) el.lightboxModal.hidden = true;
+});
+
+// Boot
+async function init() {
+  loadPersistedState();
+  applySpeechSpeed(state.settings.speechSpeed || 0.8, false);
+  await fetchServerMetadata();
+  renderScene();
+  renderFeedbackCards();
+  renderTranscripts();
+}
+
+init();

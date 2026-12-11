@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffedd5"/>
+      <stop offset="100%" stop-color="#fdba74"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="14" stdDeviation="20" flood-color="#0f172a" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  
+    <circle cx="269" cy="150" r="85" fill="#fff" fill-opacity="0.45"/>
+    <circle cx="971" cy="210" r="120" fill="#ea580c" fill-opacity="0.22"/>
+    <path d="M0 520 Q420 465 860 515 T1280 500 L1280 720 L0 720 Z" fill="#7c2d12" fill-opacity="0.76"/>
+    
+
+  <!-- Central Editorial Scene Card -->
+  <rect x="64" y="96" width="1152" height="432" rx="28" fill="#fff7ed" fill-opacity="0.92" filter="url(#shadow)"/>
+  <rect x="64" y="96" width="18" height="432" rx="9" fill="#ea580c"/>
+
+  <!-- Scene Badge -->
+  <rect x="96" y="132" width="132" height="44" rx="22" fill="#ea580c"/>
+  <text x="162" y="161" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" fill="#ffffff">SCENE #007</text>
+
+  <rect x="242" y="132" width="100" height="44" rx="22" fill="#0f172a" fill-opacity="0.1"/>
+  <text x="292" y="161" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="700" fill="#334155">CEFR B1</text>
+
+  <!-- Large Category Emblem -->
+  <circle cx="1105" cy="212" r="68" fill="#ea580c" fill-opacity="0.14"/>
+  <text x="1105" y="236" text-anchor="middle" font-size="66">🏠</text>
+
+  <!-- Titles -->
+  <text x="96" y="248" font-family="system-ui, -apple-system, Hiragino Sans, sans-serif" font-size="52" font-weight="800" fill="#0f172a">美容室での相談</text>
+  <text x="96" y="302" font-family="system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ea580c">At the Hair Salon</text>
+
+  <!-- Scene Visual Brief -->
+  <text x="96" y="375" font-family="system-ui, -apple-system, sans-serif" font-size="25" fill="#1e293b" fill-opacity="0.88">Inside a stylish modern hair salon, a customer sitting in a</text><text x="96" y="413" font-family="system-ui, -apple-system, sans-serif" font-size="25" fill="#1e293b" fill-opacity="0.88">styling chair wearing a cape discussing hairstyle options with a</text><text x="96" y="451" font-family="system-ui, -apple-system, sans-serif" font-size="25" fill="#1e293b" fill-opacity="0.88">smiling hairstylist holding a tablet in front of a large mirror</text>
+
+  <!-- Bottom Keywords Bar -->
+  <rect x="96" y="582" width="198" height="46" rx="23" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-opacity="0.35"/><text x="195.0" y="612" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600" fill="#ffffff">hairstylist</text><rect x="310" y="582" width="140" height="46" rx="23" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-opacity="0.35"/><text x="380.0" y="612" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600" fill="#ffffff">mirror</text><rect x="466" y="582" width="156" height="46" rx="23" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-opacity="0.35"/><text x="544.0" y="612" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600" fill="#ffffff">scissors</text><rect x="638" y="582" width="282" height="46" rx="23" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-opacity="0.35"/><text x="779.0" y="612" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600" fill="#ffffff">hairstyle catalog</text>
+</svg>

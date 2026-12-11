@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1020" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>SpeakScene 100 — Gemini Live 英会話・発音添削スタジオ</title>
+  <link rel="stylesheet" href="src/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">🎙️</div>
+        <div>
+          <h1 class="brand-title">SpeakScene 100</h1>
+          <p class="brand-sub">Gemini Live 英会話・発音添削スタジオ</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="progress-pill" title="練習完了したシーン数">
+          <span class="progress-dot"></span>
+          <span id="progressText">0 / 100 完了</span>
+        </div>
+        <button id="openGalleryBtn" class="btn btn-secondary" type="button">
+          🖼️ 100シーン一覧
+        </button>
+        <button id="openMobileBtn" class="btn btn-secondary" type="button">
+          📱 スマホで開く
+        </button>
+        <button id="openSettingsBtn" class="btn btn-secondary" type="button">
+          ⚙️ 設定
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 2-Column Workspace -->
+    <main class="workspace">
+      <!-- Left: Scene Stage & Audio Controls -->
+      <section class="stage-column">
+        <div class="scene-header-bar">
+          <div class="scene-meta">
+            <span id="sceneNumberBadge" class="badge badge-num">#001</span>
+            <span id="sceneCategoryBadge" class="badge badge-cat">🏠 日常のひとコマ</span>
+            <span id="sceneLevelBadge" class="badge badge-level">A2</span>
+          </div>
+          <div class="scene-nav">
+            <button id="prevSceneBtn" class="icon-btn" type="button" title="前のシーン">◀</button>
+            <button id="randomSceneBtn" class="icon-btn" type="button" title="ランダムに選ぶ">🎲</button>
+            <button id="nextSceneBtn" class="icon-btn" type="button" title="次のシーン">▶</button>
+            <button id="toggleDoneBtn" class="btn btn-chip" type="button">✓ 完了にする</button>
+          </div>
+        </div>
+
+        <div class="scene-titles">
+          <h2 id="sceneTitleJa">朝のキッチン</h2>
+          <p id="sceneTitleEn">Morning Kitchen</p>
+        </div>
+
+        <!-- Scene Image Card -->
+        <div class="image-frame" id="imageFrame">
+          <img id="sceneImage" src="" alt="Scene illustration" crossorigin="anonymous" />
+          <div class="image-overlay-badge" id="liveBadge" hidden>
+            <span class="pulse-dot"></span>
+            LIVE 対話中
+          </div>
+          <button id="zoomImageBtn" class="zoom-btn" type="button" title="画像を拡大表示">🔍</button>
+        </div>
+
+        <!-- Hint Drawer -->
+        <div class="hint-card">
+          <div class="hint-card-header">
+            <span class="hint-label">💡 描写のヒント</span>
+            <button id="toggleHintBtn" class="link-btn" type="button">隠す</button>
+          </div>
+          <div id="hintBody" class="hint-body">
+            <p class="starter-question" id="starterQuestion"></p>
+            <div class="keyword-chips" id="keywordChips"></div>
+          </div>
+        </div>
+
+        <!-- Live Control Panel -->
+        <div class="control-panel">
+          <div class="control-top-row">
+            <button id="connectBtn" class="btn btn-primary btn-live" type="button">
+              <span class="btn-icon">🎙️</span>
+              <span id="connectBtnLabel">Gemini Live で練習を開始</span>
+            </button>
+
+            <button id="muteBtn" class="btn btn-secondary" type="button" disabled>
+              🎤 マイク ON
+            </button>
+
+            <button id="sendTurnEndBtn" class="btn btn-secondary" type="button" disabled title="話し終えたことを即座にGeminiに伝えます">
+              ✨ 話し終わり送信
+            </button>
+          </div>
+
+          <!-- Audio Visualizers & Status -->
+          <div class="status-visualizer-row">
+            <div class="status-indicator">
+              <span id="connectionDot" class="status-dot dot-idle"></span>
+              <span id="connectionStatusText">待機中（画像を選んで開始してください）</span>
+            </div>
+            <div class="meters">
+              <div class="meter-group">
+                <span class="meter-label">あなた</span>
+                <div class="meter-track"><div id="micMeter" class="meter-fill meter-user"></div></div>
+              </div>
+              <div class="meter-group">
+                <span class="meter-label">コーチ</span>
+                <div class="meter-track"><div id="aiMeter" class="meter-fill meter-ai"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Speech Speed Control Bar -->
+          <div class="speed-control-bar">
+            <div class="speed-label-wrap">
+              <span class="speed-title">🐢 英語スピード</span>
+              <span id="speedValueBadge" class="speed-badge">0.80x ゆっくり</span>
+            </div>
+            <div class="speed-presets">
+              <button type="button" class="speed-pill" data-speed="0.7">0.7x 超ゆっくり</button>
+              <button type="button" class="speed-pill active" data-speed="0.8">0.8x ゆっくり</button>
+              <button type="button" class="speed-pill" data-speed="0.9">0.9x ややゆっくり</button>
+              <button type="button" class="speed-pill" data-speed="1.0">1.0x 標準</button>
+            </div>
+            <input
+              id="speedSlider"
+              class="speed-slider"
+              type="range"
+              min="0.65"
+              max="1.15"
+              step="0.05"
+              value="0.8"
+              aria-label="英語の再生スピード"
+            />
+          </div>
+
+          <!-- Quick Actions & Text Input -->
+          <div class="quick-prompts">
+            <button id="phraseHelpBtn" class="quick-chip quick-chip-help" data-prompt="I'm stuck and can't think of the right English expression for this picture. Please teach me 2 to 3 useful English phrases slowly with Japanese meanings and pronunciation tips, and call suggest_phrases so I can see them on screen." disabled>
+              🆘 表現が思いつかない（フレーズを教えて）
+            </button>
+            <button class="quick-chip" data-prompt="Could you repeat what you just said much more slowly, word by word, pausing between phrases?" disabled>
+              🔁 もう一度ゆっくり言って
+            </button>
+            <button class="quick-chip" data-prompt="Please evaluate my last description slowly and clearly, give me a more natural expression and one pronunciation tip, then let me repeat it." disabled>
+              📝 表現と発音を添削して
+            </button>
+            <button class="quick-chip" data-prompt="Could you give me a slow, clear model 2-sentence description of this picture so I can shadow your pronunciation?" disabled>
+              🗣️ 模範解答をシャドーイング
+            </button>
+          </div>
+
+          <form id="textForm" class="text-input-row">
+            <input
+              id="textInput"
+              type="text"
+              placeholder="声でもテキストでもOK（例：「傘をさす」は英語でどう言う？ / 次のヒントをください）"
+              disabled
+            />
+            <button id="sendTextBtn" class="btn btn-secondary" type="submit" disabled>送信</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Right: Transcript & Pronunciation/Expression Feedback -->
+      <aside class="coach-column">
+        <div class="panel-tabs">
+          <button class="tab-btn active" data-tab="feedback" type="button">
+            ✨ 添削＆お助けカード <span id="feedbackCountBadge" class="tab-count">0</span>
+          </button>
+          <button class="tab-btn" data-tab="transcript" type="button">
+            💬 ライブ会話ログ
+          </button>
+        </div>
+
+        <!-- Feedback Cards View -->
+        <div id="feedbackPanel" class="tab-panel active">
+          <div id="feedbackList" class="feedback-list">
+            <div class="empty-state">
+              <div class="empty-icon">🎯</div>
+              <h3>ここに添削カードが表示されます</h3>
+              <p>
+                「Gemini Live で練習を開始」を押して、左の画像を英語で説明してみましょう。<br />
+                あなたの英語を聞き取り、<strong>より自然な言い換え表現</strong>と<strong>発音・イントネーションのコツ</strong>をリアルタイムでカードにまとめます。
+              </p>
+              <div class="tip-box">
+                🎧 <strong>おすすめ：</strong>イヤホン・ヘッドホンを使うと、自分の声とコーチの声が干渉せず、割り込み会話も快適です。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Transcript View -->
+        <div id="transcriptPanel" class="tab-panel">
+          <div id="transcriptList" class="transcript-list">
+            <div class="empty-state">
+              <div class="empty-icon">💬</div>
+              <h3>リアルタイム会話ログ</h3>
+              <p>セッションを開始すると、あなたの発話と Gemini Live コーチの返答がリアルタイムで文字起こしされます。</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 100 Scenes Gallery Modal -->
+  <div id="galleryModal" class="modal-backdrop" hidden>
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div>
+          <h2>🖼️ 100シーン ギャラリー</h2>
+          <p class="modal-sub">10カテゴリ・全100枚の場面から練習したいシーンを選べます</p>
+        </div>
+        <button id="closeGalleryBtn" class="icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+
+      <div class="gallery-controls">
+        <div class="category-pills" id="categoryPills"></div>
+        <div class="gallery-filters">
+          <input id="sceneSearchInput" type="search" placeholder="シーン名やキーワードで検索..." />
+          <select id="levelFilterSelect">
+            <option value="all">すべてのレベル</option>
+            <option value="A2">初級 (A2)</option>
+            <option value="B1">中級 (B1)</option>
+            <option value="B2">中上級 (B2)</option>
+          </select>
+          <select id="statusFilterSelect">
+            <option value="all">すべて表示</option>
+            <option value="todo">未完了のみ</option>
+            <option value="done">完了済みのみ</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="galleryGrid" class="gallery-grid"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop" hidden>
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2>⚙️ コーチ・API 設定</h2>
+        <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+
+      <form id="settingsForm" class="settings-form">
+        <div class="form-group">
+          <label for="apiKeyInput">Gemini API キー</label>
+          <input id="apiKeyInput" type="password" placeholder="AIza..." autocomplete="off" />
+          <p class="form-help">
+            ブラウザのローカルストレージにのみ保存され、Gemini Live API への直接接続に使用されます。
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio で取得 ↗</a>
+          </p>
+        </div>
+
+        <div class="form-group">
+          <label for="modelSelect">使用モデル</label>
+          <select id="modelSelect">
+            <option value="auto">自動選択（推奨・APIキーで利用可能な最新Liveモデル）</option>
+            <option value="gemini-4-live">gemini-4-live（最新・超低遅延音声対話）</option>
+            <option value="gemini-3.8-live">gemini-3.8-live</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="voiceSelect">コーチの声</label>
+          <select id="voiceSelect">
+            <option value="Kore">Kore（明るくクリア）</option>
+            <option value="Aoede">Aoede（落ち着いた丁寧な声）</option>
+            <option value="Zephyr">Zephyr（軽やかで親しみやすい）</option>
+            <option value="Puck">Puck（元気でフレンドリー）</option>
+            <option value="Fenrir">Fenrir（深みのある落ち着いた声）</option>
+            <option value="Charon">Charon（知的で明瞭）</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="coachModeSelect">添削・解説スタイル</label>
+          <select id="coachModeSelect">
+            <option value="bilingual">日英バイリンガル（英語メイン＋重要ポイントを日本語で補足）</option>
+            <option value="gentle_en">やさしい英語のみ（初〜中級者向け）</option>
+            <option value="strict">ストイック添削（英語のみ・細かな冠詞や発音も徹底指導）</option>
+          </select>
+        </div>
+
+        <div class="modal-footer">
+          <button id="cancelSettingsBtn" class="btn btn-secondary" type="button">キャンセル</button>
+          <button class="btn btn-primary" type="submit">保存する</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Mobile Access Modal -->
+  <div id="mobileModal" class="modal-backdrop" hidden>
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2>📱 スマホからアクセス</h2>
+        <button id="closeMobileBtn" class="icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <div class="settings-form">
+        <p class="form-help">
+          <strong>同じ Wi-Fi にいなくても OK！</strong> 外出先の 4G / 5G モバイル回線からでも、下の URL（または QR コード）でそのままスマホから接続できます。
+        </p>
+        <div class="mobile-url-box">
+          <code id="mobileUrlText">https://macbook-air15.tail09ec68.ts.net/</code>
+          <button id="copyMobileUrlBtn" class="btn btn-secondary" type="button">コピー</button>
+        </div>
+        <div class="tip-box" style="margin-top:0">
+          <strong>🌐 外部ネットワーク接続（Tailscale Funnel 有効）：</strong><br />
+          スマホ側に専用アプリや VPN が入っていなくても、正規 HTTPS でそのままマイク音声対話が使えます。<br />
+          ※ ご自身の Gemini API キーは各端末のブラウザ内にのみ保存されるため、スマホで初回のみ「⚙️ 設定」から API キーを入力してください。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal -->
+  <div id="lightboxModal" class="modal-backdrop" hidden>
+    <div class="lightbox-content">
+      <button id="closeLightboxBtn" class="lightbox-close" type="button">✕</button>
+      <img id="lightboxImage" src="" alt="Enlarged scene" />
+      <p id="lightboxCaption"></p>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="src/app.js?v=5"></script>
+</body>
+</html>
