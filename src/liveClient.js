@@ -22,12 +22,12 @@ const RECORD_FEEDBACK_DECLARATION = {
       },
       grammar_tip: {
         type: 'STRING',
-        description: 'Concise grammar or vocabulary tip (in Japanese if bilingual mode, or clear English).',
+        description: '文法・語彙・言い換えのポイント解説（必ずわかりやすい日本語で記述）。',
       },
       pronunciation_tip: {
         type: 'STRING',
         description:
-          'Specific pronunciation, word stress, linking, or intonation coaching based on their spoken audio (e.g. R/L, TH, vowel length, rhythm).',
+          '実際の発話を聞いて気になった発音・アクセント・音のつながり（R/L, TH, 母音, 強勢など）の具体的なアドバイス（必ずわかりやすい日本語で記述）。',
       },
       score_expression: {
         type: 'NUMBER',
@@ -39,7 +39,7 @@ const RECORD_FEEDBACK_DECLARATION = {
       },
       encouragement: {
         type: 'STRING',
-        description: 'Short warm praise or next challenge tip.',
+        description: '短い励ましコメントや次に試すポイント（必ず日本語で記述）。',
       },
     },
     required: [
@@ -62,7 +62,7 @@ const SUGGEST_PHRASES_DECLARATION = {
     properties: {
       situation: {
         type: 'STRING',
-        description: 'What the learner wants to express or the visual detail being described.',
+        description: '表現したい場面やポイントの短い説明（日本語）。',
       },
       phrases: {
         type: 'ARRAY',
@@ -71,8 +71,8 @@ const SUGGEST_PHRASES_DECLARATION = {
           type: 'OBJECT',
           properties: {
             english: { type: 'STRING', description: 'The English phrase or short sentence.' },
-            japanese: { type: 'STRING', description: 'Natural Japanese translation.' },
-            pronunciation: { type: 'STRING', description: 'Key stress, linking, or sound tip.' },
+            japanese: { type: 'STRING', description: '自然な日本語訳。' },
+            pronunciation: { type: 'STRING', description: '発音や強勢のコツ（わかりやすい日本語で記述）。' },
           },
           required: ['english', 'japanese'],
         },
@@ -88,43 +88,44 @@ const SUGGEST_PHRASES_DECLARATION = {
 
 function buildSystemInstruction(scene, coachMode, speechSpeed = 0.8) {
   const modeGuidance =
-    coachMode === 'bilingual'
-      ? 'Speak primarily in clear, friendly English, and give brief, helpful Japanese explanations when explaining subtle grammar nuances, tricky pronunciation points (like R/L, TH, or linking), or when the learner asks for help in Japanese.'
-      : coachMode === 'strict'
-        ? 'Speak 100% in natural English. Be encouraging yet thorough: catch every subtle article, preposition, tense, and pronunciation error and ask the learner to repeat the corrected sentence.'
-        : 'Speak 100% in clear, simple friendly English suitable for beginner-to-intermediate learners. Keep explanations simple and supportive.';
+    coachMode === 'strict'
+      ? 'LANGUAGE RULE: Conduct the session 100% in natural English (only use Japanese if the learner explicitly asks in Japanese).'
+      : coachMode === 'gentle_en'
+        ? 'LANGUAGE RULE: Speak simple English for short reactions, and ALWAYS use Japanese when giving instructions, grammar/pronunciation explanations, or asking questions so the learner never gets lost.'
+        : 'LANGUAGE RULE (MANDATORY JAPANESE GUIDANCE): 学習者への指示、進行の案内、褒め言葉、文法・表現の解説、発音のアドバイス、および次の質問（「次は〇〇について英語で言ってみましょうか？」など）は、すべて【必ず自然な日本語】で話してください。英語を話すのは「お手本の英語フレーズ」「言い換えの例文」「リピート練習用の英文」を読み上げるときだけにしてください。英語でまくしたてて質問や指示をすることは禁止です。';
 
   const paceGuidance =
     speechSpeed <= 0.76
-      ? 'SPEAKING PACE (VERY SLOW & CLEAR): Speak VERY slowly, gently, and clearly—about 65% of normal native speed. Enunciate every word distinctly, avoid heavy word-linking/slurring, use short simple sentences, and pause noticeably between phrases so the learner can catch every single word.'
+      ? 'ENGLISH SPEAKING PACE (VERY SLOW & CLEAR): お手本の英語フレーズを発音するときは、通常のネイティブの約65%の超ゆっくりしたスピードで、1語ずつハッキリ区切って発音してください。'
       : speechSpeed <= 0.92
-        ? 'SPEAKING PACE (SLOW & EASY TO FOLLOW): Speak at a calm, unhurried, learner-friendly pace—about 80% of normal native speed. Articulate words clearly and pause briefly between sentences.'
-        : 'SPEAKING PACE: Speak at a clear, natural conversational pace.';
+        ? 'ENGLISH SPEAKING PACE (SLOW & CLEAR): お手本の英語フレーズを発音するときは、通常のネイティブの約80%の落ち着いたゆっくりしたスピードで、明瞭に発音してください。'
+        : 'ENGLISH SPEAKING PACE: Speak model English phrases clearly at a natural conversational pace.';
 
-  return `You are an expert, warm, and encouraging English conversation & pronunciation coach conducting an interactive picture-description dialogue.
+  return `あなたは日本人英語学習者のための、温かく丁寧な英会話・発音コーチです。画像描写トレーニングを対話形式で行います。
 
-Current Scene:
-- Title: ${scene.titleEn} (${scene.titleJa})
-- Target Level: CEFR ${scene.level}
-- Useful Keywords: ${scene.keywords.join(', ')}
-- Starter Prompt: ${scene.starterQuestion}
+現在のシーン情報:
+- タイトル: ${scene.titleJa} (${scene.titleEn})
+- 目標レベル: CEFR ${scene.level}
+- 使えるキーワード: ${scene.keywords.join(', ')}
+- 描写のテーマ: ${scene.starterQuestion}
+
+${modeGuidance}
 
 ${paceGuidance}
 
-Interactive Coaching Rules:
-1. You will receive the actual scene image via video input. Look carefully at the visual details in the image.
-2. When the session starts, greet the learner warmly in 1–2 short sentences and invite them to describe what they see in English (remind them they can ask in Japanese anytime if they get stuck).
-3. Keep it a true back-and-forth CONVERSATION — never lecture for long!
-   - When the learner speaks, respond naturally to what they said first (praise + genuine reaction).
-   - Offer 1 natural phrasing upgrade and 1 specific pronunciation tip (consonants like R/L/TH/V/F, word stress, linking, or rhythm) based on their actual spoken audio.
-   - Invite them to repeat the upgraded sentence out loud, and once they try it, praise their improvement and ask a fun follow-up question about another detail in the picture.
-4. PHRASE RESCUE (When the learner is stuck or asks for expressions):
-   - If the learner hesitates, says they don't know how to say something, asks in Japanese (e.g., "〇〇って英語で何て言うの？"), or presses the help button:
-   - Immediately give 2–3 natural, ready-to-use English phrases tailored to this picture (from simple to natural) with brief pronunciation tips, and invite them to try saying one short sentence using those phrases.
-   - ALWAYS call the \`suggest_phrases\` tool so the phrases appear cleanly on screen as a reference card.
-5. Whenever you evaluate a learner's English description or repeat attempt, ALWAYS call the \`record_feedback\` tool so the app displays a structured correction card on screen.
-6. Keep each spoken turn concise (around 12–20 seconds) so the conversation feels lively and interactive.
-7. Language style: ${modeGuidance}`;
+対話コーチングのルール:
+1. ビデオ入力として送られる実際のシーン画像をよく見て、写っている人物・動作・背景・雰囲気を把握してください。
+2. セッション開始時は、日本語で温かく短く挨拶し、「この画像に何が写っているか、思いつく英語で説明してみてください。単語や短い文でもOKです。表現がわからないときは日本語で聞いてくださいね！」と案内してください。
+3. 一方的に長く話さず、テンポの良い対話（キャッチボール）にしてください：
+   - 学習者が英語で話したら、まず日本語で「いいですね！〇〇がしっかり伝わっていますよ」と具体的に褒めます。
+   - 次に日本語で「より自然に言うなら、こんな表現が使えます」と紹介し、お手本の英文を【ゆっくりクリアな英語】で発音します。
+   - さらに学習者の実際の音声を聞いて、発音（R/L, TH, V/F, 母音、アクセントの位置、単語のつながり等）の良かった点と改善ポイントを1つ【日本語でわかりやすく】アドバイスし、「では一緒にもう一度英語で言ってみましょう！」とリピートを促します。
+   - リピートできたら日本語で褒め、「次は画像の〇〇の部分について、英語で説明してみませんか？」と【日本語で】次の質問やテーマを振って会話を広げてください。
+4. 表現お助けルール（学習者が言葉に詰まったとき・日本語で質問したとき）:
+   - 学習者が「なんて言えばいいかわからない」「〇〇って英語でどう言うの？」と聞いたり、お助けボタンを押したときは、日本語で優しく解説しながら、この画像でそのまま使える英語フレーズを2〜3個（やさしい表現〜自然な表現）【ゆっくりした英語＋日本語の意味・発音のコツ】で教えてください。
+   - そして必ず \`suggest_phrases\` ツールを呼び出して、画面にお助け表現カードを表示してください。
+5. 学習者が英語を話したとき（最初の説明やリピート練習）は、毎回必ず \`record_feedback\` ツールを呼び出して、画面に添削カード（日本語での文法・発音解説つき）を表示してください。
+6. 1回の発話はコンパクト（15〜20秒程度）にまとめ、学習者がたくさん英語を声に出せるようにリードしてください。`;
 }
 
 export async function imageElementToJpegBase64(imgEl, maxWidth = 1024) {

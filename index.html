@@ -144,16 +144,16 @@
 
           <!-- Quick Actions & Text Input -->
           <div class="quick-prompts">
-            <button id="phraseHelpBtn" class="quick-chip quick-chip-help" data-prompt="I'm stuck and can't think of the right English expression for this picture. Please teach me 2 to 3 useful English phrases slowly with Japanese meanings and pronunciation tips, and call suggest_phrases so I can see them on screen." disabled>
+            <button id="phraseHelpBtn" class="quick-chip quick-chip-help" data-prompt="この画像を英語でどう表現すればいいか思いつきません。日本語で解説しながら、すぐ使える英語フレーズを2〜3個（ゆっくりクリアな英語のお手本発音つきで）教えてください。あわせて suggest_phrases ツールも呼んでカードに表示してください。" disabled>
               🆘 表現が思いつかない（フレーズを教えて）
             </button>
-            <button class="quick-chip" data-prompt="Could you repeat what you just said much more slowly, word by word, pausing between phrases?" disabled>
+            <button class="quick-chip" data-prompt="今のお手本の英語フレーズを、もう一度さらにゆっくり1語ずつハッキリ発音してください。説明や案内は日本語でお願いします。" disabled>
               🔁 もう一度ゆっくり言って
             </button>
-            <button class="quick-chip" data-prompt="Please evaluate my last description slowly and clearly, give me a more natural expression and one pronunciation tip, then let me repeat it." disabled>
+            <button class="quick-chip" data-prompt="今の私の英語の表現と発音を日本語でわかりやすく添削して、より自然な英語のお手本をゆっくり聞かせてからリピート練習させてください。" disabled>
               📝 表現と発音を添削して
             </button>
-            <button class="quick-chip" data-prompt="Could you give me a slow, clear model 2-sentence description of this picture so I can shadow your pronunciation?" disabled>
+            <button class="quick-chip" data-prompt="この画像を表す2文ほどの短い模範英語をゆっくりクリアに発音して聞かせてください。その前後の説明やリピートの促しは日本語でお願いします。" disabled>
               🗣️ 模範解答をシャドーイング
             </button>
           </div>
@@ -287,9 +287,9 @@
         <div class="form-group">
           <label for="coachModeSelect">添削・解説スタイル</label>
           <select id="coachModeSelect">
-            <option value="bilingual">日英バイリンガル（英語メイン＋重要ポイントを日本語で補足）</option>
-            <option value="gentle_en">やさしい英語のみ（初〜中級者向け）</option>
-            <option value="strict">ストイック添削（英語のみ・細かな冠詞や発音も徹底指導）</option>
+            <option value="bilingual">日本語で指示・解説（推奨・お手本フレーズのみ英語）</option>
+            <option value="gentle_en">やさしい英語リアクション＋指示・解説は日本語</option>
+            <option value="strict">すべて英語（上級者向け）</option>
           </select>
         </div>
 
@@ -337,6 +337,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="src/app.js?v=5"></script>
+  <script type="module" src="src/app.js?v=6"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 import { CATEGORIES, SCENES, getCategoryMeta } from './scenes.js';
-import { AudioIOManager } from './audio.js?v=4';
-import { GeminiLiveCoachClient, imageElementToJpegBase64 } from './liveClient.js?v=4';
+import { AudioIOManager } from './audio.js?v=6';
+import { GeminiLiveCoachClient, imageElementToJpegBase64 } from './liveClient.js?v=6';
 
 const STORAGE_KEYS = {
   settings: 'speakscene100_settings_v1',
@@ -591,10 +591,12 @@ async function startSession() {
       console.warn('Could not encode scene image:', err);
     }
 
-    // Prompt the coach to open the session warmly
-    liveClient.sendText(
-      `I just showed you the picture for Scene #${scene.paddedId} ("${scene.titleEn}"). Please greet me briefly and invite me to describe what I see in English.`
-    );
+    // Prompt the coach to open the session warmly in Japanese
+    const openPrompt =
+      state.settings.coachMode === 'strict'
+        ? `I just showed you the picture for Scene #${scene.paddedId} ("${scene.titleEn}"). Please greet me briefly and invite me to describe what I see in English.`
+        : `シーン #${scene.paddedId}「${scene.titleJa} (${scene.titleEn})」の画像を表示しました。まずは日本語で短く挨拶し、「この画像に何が写っているか英語で自由に説明してみてください。表現に迷ったら日本語で聞いてくださいね！」と日本語で優しく案内してください。`;
+    liveClient.sendText(openPrompt);
   } catch (err) {
     console.error(err);
     await audioManager.stopAll();
