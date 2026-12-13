@@ -1,6 +1,9 @@
 import { CATEGORIES, SCENES, getCategoryMeta } from './scenes.js';
-import { AudioIOManager } from './audio.js?v=7';
-import { GeminiLiveCoachClient, imageElementToJpegBase64 } from './liveClient.js?v=7';
+import { AudioIOManager } from './audio.js?v=8';
+import { GeminiLiveCoachClient, imageElementToJpegBase64 } from './liveClient.js?v=8';
+import { generateQrSvg } from './qrcode.js?v=8';
+
+const PUBLIC_PAGES_URL = 'https://vascdmedical-arch.github.io/speakscene-100/';
 
 const STORAGE_KEYS = {
   settings: 'speakscene100_settings_v1',
@@ -49,6 +52,9 @@ const el = {
   openSettingsBtn: document.getElementById('openSettingsBtn'),
   mobileModal: document.getElementById('mobileModal'),
   closeMobileBtn: document.getElementById('closeMobileBtn'),
+  includeKeyCheckbox: document.getElementById('includeKeyCheckbox'),
+  mobileQrWrap: document.getElementById('mobileQrWrap'),
+  mobileQrStatus: document.getElementById('mobileQrStatus'),
   mobileUrlText: document.getElementById('mobileUrlText'),
   copyMobileUrlBtn: document.getElementById('copyMobileUrlBtn'),
   sceneNumberBadge: document.getElementById('sceneNumberBadge'),
@@ -1111,22 +1117,84 @@ if (el.speedSlider) {
   });
 }
 
-el.openMobileBtn.addEventListener('click', async () => {
-  el.mobileModal.hidden = false;
-  el.mobileUrlText.textContent = window.location.href.split('#')[0];
+function consumeUrlHashApiKey() {
+  const rawHash = window.location.hash;
+  if (!rawHash || rawHash.length < 4) return false;
   try {
-    const res = await fetch('api/server-info');
-    if (res.ok) {
-      const ct = res.headers.get('content-type') || '';
-      if (ct.includes('application/json')) {
-        const info = await res.json();
-        el.mobileUrlText.textContent = info.publicUrl || info.mobileUrl || window.location.href;
-      }
+    const params = new URLSearchParams(rawHash.slice(1));
+    const importedKey = (params.get('k') || params.get('key') || '').trim();
+    if (importedKey) {
+      state.settings.apiKey = importedKey;
+      saveSettings();
+      // Immediately scrub key from address bar so it isn't visible over the shoulder
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      return true;
     }
   } catch {
-    // Static hosting (GitHub Pages): current URL is already the public mobile URL!
+    // ignore malformed hash
   }
+  return false;
+}
+
+function getShareBaseUrl() {
+  if (location.hostname.endsWith('.github.io')) {
+    return `${location.origin}${location.pathname}`;
+  }
+  return PUBLIC_PAGES_URL;
+}
+
+function updateMobileShareModal() {
+  const baseUrl = getShareBaseUrl();
+  const hasKey = Boolean(state.settings.apiKey && state.settings.apiKey.trim());
+  const includeKey = Boolean(el.includeKeyCheckbox?.checked && hasKey);
+
+  if (el.includeKeyCheckbox) {
+    el.includeKeyCheckbox.disabled = !hasKey;
+  }
+
+  const shareUrl = includeKey
+    ? `${baseUrl}#k=${encodeURIComponent(state.settings.apiKey.trim())}`
+    : baseUrl;
+
+  // Mask key visually in the displayed text box while copying the real URL on button click
+  el.mobileUrlText.dataset.realUrl = shareUrl;
+  el.mobileUrlText.textContent = includeKey
+    ? `${baseUrl}#k=${state.settings.apiKey.trim().slice(0, 6)}...（APIキー自動セット付）`
+    : baseUrl;
+
+  if (el.mobileQrStatus) {
+    if (!hasKey) {
+      el.mobileQrStatus.style.color = '#fcd34d';
+      el.mobileQrStatus.textContent =
+        '⚠️ 先にこの端末の「⚙️ 設定」でAPIキーを保存すると、他のスマホへ入力不要で引き継げるQRコードになります';
+    } else if (includeKey) {
+      el.mobileQrStatus.style.color = '#6ee7b7';
+      el.mobileQrStatus.textContent = '✅ APIキー自動セットON — 他のスマホで読み取るだけで入力なしで使えます';
+    } else {
+      el.mobileQrStatus.style.color = '#94a3b8';
+      el.mobileQrStatus.textContent = 'ℹ️ APIキーを含めない通常の公開URLです';
+    }
+  }
+
+  if (el.mobileQrWrap) {
+    try {
+      el.mobileQrWrap.innerHTML = generateQrSvg(shareUrl, 210);
+    } catch (err) {
+      el.mobileQrWrap.textContent = err.message || 'QR生成エラー';
+    }
+  }
+}
+
+el.openMobileBtn.addEventListener('click', () => {
+  if (el.includeKeyCheckbox) {
+    el.includeKeyCheckbox.checked = Boolean(state.settings.apiKey);
+  }
+  updateMobileShareModal();
+  el.mobileModal.hidden = false;
 });
+if (el.includeKeyCheckbox) {
+  el.includeKeyCheckbox.addEventListener('change', updateMobileShareModal);
+}
 el.closeMobileBtn.addEventListener('click', () => {
   el.mobileModal.hidden = true;
 });
@@ -1134,12 +1202,16 @@ el.mobileModal.addEventListener('click', (e) => {
   if (e.target === el.mobileModal) el.mobileModal.hidden = true;
 });
 el.copyMobileUrlBtn.addEventListener('click', async () => {
-  const url = el.mobileUrlText.textContent;
+  const url = el.mobileUrlText.dataset.realUrl || el.mobileUrlText.textContent;
   try {
     await navigator.clipboard.writeText(url);
-    showToast('スマホ用 URL をコピーしました');
+    showToast(
+      el.includeKeyCheckbox?.checked && state.settings.apiKey
+        ? '🔑 APIキー自動セット付きURLをコピーしました（ブックマークや自分宛メモに保存できます）'
+        : '公開URLをコピーしました'
+    );
   } catch {
-    showToast('URL を選択してコピーしてください');
+    showToast('コピーできませんでした');
   }
 });
 
@@ -1177,12 +1249,16 @@ el.lightboxModal.addEventListener('click', (e) => {
 // Boot
 async function init() {
   loadPersistedState();
+  const importedFromQr = consumeUrlHashApiKey();
   applySpeechSpeed(state.settings.speechSpeed || 0.8, false);
   await fetchServerMetadata();
   renderScene();
   renderFeedbackCards();
   renderTranscripts();
   renderTimeline();
+  if (importedFromQr) {
+    showToast('🔑 APIキーを自動で引き継ぎました！すぐ練習を開始できます', 4500);
+  }
 }
 
 init();

@@ -317,21 +317,31 @@
   <div id="mobileModal" class="modal-backdrop" hidden>
     <div class="modal modal-md">
       <div class="modal-header">
-        <h2>📱 スマホからアクセス</h2>
+        <h2>📱 他のスマホ・端末で開く（APIキー自動引き継ぎ）</h2>
         <button id="closeMobileBtn" class="icon-btn" type="button" aria-label="閉じる">✕</button>
       </div>
       <div class="settings-form">
         <p class="form-help">
-          <strong>同じ Wi-Fi にいなくても OK！</strong> 外出先の 4G / 5G モバイル回線からでも、下の URL（または QR コード）でそのままスマホから接続できます。
+          下の QR コードを他のスマホで読み取ると、<strong>APIキーの入力なしでそのまま使える状態</strong>で開きます（1回読み取ればそのスマホに自動保存されます）。
         </p>
+
+        <label class="checkbox-row">
+          <input id="includeKeyCheckbox" type="checkbox" checked />
+          <span>🔑 この端末の APIキーを一緒に引き継ぐ（入力不要にする）</span>
+        </label>
+
+        <div id="mobileQrWrap" class="mobile-qr-wrap"></div>
+        <p id="mobileQrStatus" class="mobile-qr-status"></p>
+
         <div class="mobile-url-box">
-          <code id="mobileUrlText">https://macbook-air15.tail09ec68.ts.net/</code>
-          <button id="copyMobileUrlBtn" class="btn btn-secondary" type="button">コピー</button>
+          <code id="mobileUrlText">https://vascdmedical-arch.github.io/speakscene-100/</code>
+          <button id="copyMobileUrlBtn" class="btn btn-secondary" type="button">URLコピー</button>
         </div>
+
         <div class="tip-box" style="margin-top:0">
-          <strong>🌐 外部ネットワーク接続（Tailscale Funnel 有効）：</strong><br />
-          スマホ側に専用アプリや VPN が入っていなくても、正規 HTTPS でそのままマイク音声対話が使えます。<br />
-          ※ ご自身の Gemini API キーは各端末のブラウザ内にのみ保存されるため、スマホで初回のみ「⚙️ 設定」から API キーを入力してください。
+          <strong>🔒 セキュリティ保護：</strong><br />
+          APIキーはサーバーに送信されない <code>#k=...</code> 形式でブラウザ内だけで受け渡され、開いた瞬間にスマホへ保存されてアドレスバーからも自動消去されます。<br />
+          ※ 他の人にアプリだけ紹介するときは上のチェックを外してください。
         </div>
       </div>
     </div>
@@ -349,6 +359,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="src/app.js?v=7"></script>
+  <script type="module" src="src/app.js?v=8"></script>
 </body>
 </html>
