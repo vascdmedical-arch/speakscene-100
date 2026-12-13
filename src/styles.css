@@ -339,6 +339,66 @@ body {
   backdrop-filter: blur(6px);
 }
 
+/* Inline Scrollable Live Conversation Box */
+.inline-chat-card {
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inline-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inline-chat-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #c7d2fe;
+}
+
+.inline-chat-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-pill-btn {
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.inline-chat-scroll {
+  max-height: 175px;
+  min-height: 76px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+
+.inline-chat-placeholder {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+  padding: 8px 4px;
+}
+
 /* Hint Card */
 .hint-card {
   background: var(--bg-card);
@@ -617,19 +677,24 @@ body {
   background: rgba(15, 23, 42, 0.55);
 }
 
+.panel-tabs-3 {
+  grid-template-columns: 1.15fr 0.9fr 1.05fr;
+}
+
 .tab-btn {
-  padding: 13px 12px;
+  padding: 12px 8px;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
   color: var(--text-muted);
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.84rem;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .tab-btn.active {
@@ -647,14 +712,42 @@ body {
 }
 
 .tab-panel {
+  position: relative;
   display: none;
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 16px;
+  scroll-behavior: smooth;
 }
 
 .tab-panel.active {
   display: block;
+}
+
+.timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jump-latest-btn {
+  position: sticky;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 10px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(129, 140, 248, 0.5);
+  background: rgba(79, 70, 229, 0.95);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  z-index: 10;
 }
 
 .empty-state {
@@ -903,11 +996,20 @@ body {
 }
 
 .msg-role {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 0.72rem;
   font-weight: 700;
   color: var(--text-muted);
   margin-bottom: 4px;
+}
+
+.msg-time {
+  font-weight: 500;
+  font-size: 0.68rem;
+  opacity: 0.75;
 }
 
 /* Modals */

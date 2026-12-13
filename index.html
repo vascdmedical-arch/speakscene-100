@@ -71,6 +71,22 @@
           <button id="zoomImageBtn" class="zoom-btn" type="button" title="画像を拡大表示">🔍</button>
         </div>
 
+        <!-- Inline Scrollable Live Conversation Box (right under image!) -->
+        <div class="inline-chat-card">
+          <div class="inline-chat-header">
+            <span class="inline-chat-title">💬 リアルタイム会話字幕（スクロールで履歴を確認できます）</span>
+            <div class="inline-chat-actions">
+              <button id="inlineScrollBottomBtn" class="mini-pill-btn" type="button" hidden>⬇ 最新へ</button>
+              <button id="toggleInlineChatBtn" class="link-btn" type="button">隠す</button>
+            </div>
+          </div>
+          <div id="inlineChatScroll" class="inline-chat-scroll">
+            <div class="inline-chat-placeholder">
+              セッションを開始すると、ここにもコーチとあなたの会話がリアルタイムで流れ、指やマウスで上下にスクロールして読み返せます。
+            </div>
+          </div>
+        </div>
+
         <!-- Hint Drawer -->
         <div class="hint-card">
           <div class="hint-card-header">
@@ -170,43 +186,39 @@
         </div>
       </section>
 
-      <!-- Right: Transcript & Pronunciation/Expression Feedback -->
+      <!-- Right: Unified Scrollable Conversation & Feedback Timeline -->
       <aside class="coach-column">
-        <div class="panel-tabs">
-          <button class="tab-btn active" data-tab="feedback" type="button">
-            ✨ 添削＆お助けカード <span id="feedbackCountBadge" class="tab-count">0</span>
+        <div class="panel-tabs panel-tabs-3">
+          <button class="tab-btn active" data-tab="timeline" type="button">
+            💬 会話＋添削 <span id="timelineCountBadge" class="tab-count">0</span>
           </button>
           <button class="tab-btn" data-tab="transcript" type="button">
-            💬 ライブ会話ログ
+            🗣️ 会話のみ
+          </button>
+          <button class="tab-btn" data-tab="feedback" type="button">
+            ✨ 添削カード <span id="feedbackCountBadge" class="tab-count">0</span>
           </button>
         </div>
 
-        <!-- Feedback Cards View -->
-        <div id="feedbackPanel" class="tab-panel active">
-          <div id="feedbackList" class="feedback-list">
-            <div class="empty-state">
-              <div class="empty-icon">🎯</div>
-              <h3>ここに添削カードが表示されます</h3>
-              <p>
-                「Gemini Live で練習を開始」を押して、左の画像を英語で説明してみましょう。<br />
-                あなたの英語を聞き取り、<strong>より自然な言い換え表現</strong>と<strong>発音・イントネーションのコツ</strong>をリアルタイムでカードにまとめます。
-              </p>
-              <div class="tip-box">
-                🎧 <strong>おすすめ：</strong>イヤホン・ヘッドホンを使うと、自分の声とコーチの声が干渉せず、割り込み会話も快適です。
-              </div>
-            </div>
-          </div>
+        <!-- Unified Scrollable Timeline View (Default Active) -->
+        <div id="timelinePanel" class="tab-panel active">
+          <div id="timelineList" class="timeline-list"></div>
+          <button id="timelineJumpBtn" class="jump-latest-btn" type="button" hidden>
+            ⬇ 最新の会話へ移動
+          </button>
         </div>
 
-        <!-- Live Transcript View -->
+        <!-- Live Transcript Only View -->
         <div id="transcriptPanel" class="tab-panel">
-          <div id="transcriptList" class="transcript-list">
-            <div class="empty-state">
-              <div class="empty-icon">💬</div>
-              <h3>リアルタイム会話ログ</h3>
-              <p>セッションを開始すると、あなたの発話と Gemini Live コーチの返答がリアルタイムで文字起こしされます。</p>
-            </div>
-          </div>
+          <div id="transcriptList" class="transcript-list"></div>
+          <button id="transcriptJumpBtn" class="jump-latest-btn" type="button" hidden>
+            ⬇ 最新の会話へ移動
+          </button>
+        </div>
+
+        <!-- Feedback Cards Only View -->
+        <div id="feedbackPanel" class="tab-panel">
+          <div id="feedbackList" class="feedback-list"></div>
         </div>
       </aside>
     </main>
@@ -337,6 +349,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="src/app.js?v=6"></script>
+  <script type="module" src="src/app.js?v=7"></script>
 </body>
 </html>

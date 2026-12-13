@@ -1,6 +1,6 @@
 import { CATEGORIES, SCENES, getCategoryMeta } from './scenes.js';
-import { AudioIOManager } from './audio.js?v=6';
-import { GeminiLiveCoachClient, imageElementToJpegBase64 } from './liveClient.js?v=6';
+import { AudioIOManager } from './audio.js?v=7';
+import { GeminiLiveCoachClient, imageElementToJpegBase64 } from './liveClient.js?v=7';
 
 const STORAGE_KEYS = {
   settings: 'speakscene100_settings_v1',
@@ -23,10 +23,17 @@ const state = {
   isConnecting: false,
   isMuted: false,
   hintVisible: true,
+  inlineChatVisible: true,
   feedbackCards: [],
   transcripts: [],
+  timeline: [],
   activeUserBubbleIdx: null,
   activeAiBubbleIdx: null,
+  activeTimelineUserIdx: null,
+  activeTimelineAiIdx: null,
+  autoScrollInline: true,
+  autoScrollTimeline: true,
+  autoScrollTranscript: true,
   galleryCategory: 'all',
   galleryLevel: 'all',
   galleryStatus: 'all',
@@ -57,6 +64,9 @@ const el = {
   sceneImage: document.getElementById('sceneImage'),
   liveBadge: document.getElementById('liveBadge'),
   zoomImageBtn: document.getElementById('zoomImageBtn'),
+  inlineChatScroll: document.getElementById('inlineChatScroll'),
+  inlineScrollBottomBtn: document.getElementById('inlineScrollBottomBtn'),
+  toggleInlineChatBtn: document.getElementById('toggleInlineChatBtn'),
   toggleHintBtn: document.getElementById('toggleHintBtn'),
   hintBody: document.getElementById('hintBody'),
   starterQuestion: document.getElementById('starterQuestion'),
@@ -77,8 +87,13 @@ const el = {
   textInput: document.getElementById('textInput'),
   sendTextBtn: document.getElementById('sendTextBtn'),
   tabBtns: Array.from(document.querySelectorAll('.tab-btn')),
+  timelinePanel: document.getElementById('timelinePanel'),
+  timelineList: document.getElementById('timelineList'),
+  timelineCountBadge: document.getElementById('timelineCountBadge'),
+  timelineJumpBtn: document.getElementById('timelineJumpBtn'),
   feedbackPanel: document.getElementById('feedbackPanel'),
   transcriptPanel: document.getElementById('transcriptPanel'),
+  transcriptJumpBtn: document.getElementById('transcriptJumpBtn'),
   feedbackList: document.getElementById('feedbackList'),
   feedbackCountBadge: document.getElementById('feedbackCountBadge'),
   transcriptList: document.getElementById('transcriptList'),
@@ -297,164 +312,258 @@ function renderScene() {
   el.progressText.textContent = `${state.completedIds.size} / ${SCENES.length} 完了`;
 }
 
+function nowTimeStr() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function isNearBottom(container, threshold = 64) {
+  if (!container) return true;
+  return container.scrollHeight - container.scrollTop - container.clientHeight <= threshold;
+}
+
+function createFeedbackOrHelpElement(item) {
+  if (item._kind === 'phrase_help') {
+    const div = document.createElement('article');
+    div.className = 'phrase-help-card';
+
+    const header = document.createElement('div');
+    header.className = 'ph-header';
+    header.innerHTML = `<span class="ph-badge">💡 お助け表現フレーズ</span><span class="msg-time">${item._time || ''}</span>`;
+    div.appendChild(header);
+
+    if (item.situation) {
+      const sit = document.createElement('div');
+      sit.className = 'ph-situation';
+      sit.textContent = item.situation;
+      div.appendChild(sit);
+    }
+
+    const list = document.createElement('div');
+    list.className = 'ph-list';
+    for (const p of item.phrases || []) {
+      const row = document.createElement('div');
+      row.className = 'ph-item';
+      const en = document.createElement('div');
+      en.className = 'ph-en';
+      en.textContent = p.english || '';
+      row.appendChild(en);
+
+      if (p.japanese) {
+        const ja = document.createElement('div');
+        ja.className = 'ph-ja';
+        ja.textContent = p.japanese;
+        row.appendChild(ja);
+      }
+      if (p.pronunciation) {
+        const pr = document.createElement('div');
+        pr.className = 'ph-pron';
+        pr.textContent = `🗣️ ${p.pronunciation}`;
+        row.appendChild(pr);
+      }
+      list.appendChild(row);
+    }
+    div.appendChild(list);
+
+    if (item.try_saying) {
+      const tryBox = document.createElement('div');
+      tryBox.className = 'ph-try';
+      tryBox.textContent = `🎙️ まず言ってみよう: "${item.try_saying}"`;
+      div.appendChild(tryBox);
+    }
+    return div;
+  }
+
+  const card = item;
+  const expScore = Math.max(0, Math.min(100, Math.round(Number(card.score_expression) || 0)));
+  const pronScore = Math.max(0, Math.min(100, Math.round(Number(card.score_pronunciation) || 0)));
+
+  const div = document.createElement('article');
+  div.className = 'feedback-card';
+  div.innerHTML = `
+    <div class="fc-scores">
+      <div class="score-box">
+        <div class="score-head"><span>表現・文法</span><span class="score-val">${expScore}点</span></div>
+        <div class="score-bar"><div class="score-bar-fill" style="width:${expScore}%;background:#10b981"></div></div>
+      </div>
+      <div class="score-box">
+        <div class="score-head"><span>発音・流暢さ</span><span class="score-val">${pronScore}点</span></div>
+        <div class="score-bar"><div class="score-bar-fill" style="width:${pronScore}%;background:#f59e0b"></div></div>
+      </div>
+    </div>
+    <div class="fc-block">
+      <div class="fc-label">あなたの発話</div>
+      <div class="fc-utterance"></div>
+    </div>
+    <div class="fc-block">
+      <div class="fc-label">✨ より自然な英語表現</div>
+      <div class="fc-natural"></div>
+    </div>
+    <div class="fc-block">
+      <div class="fc-label">📘 文法・語彙のポイント</div>
+      <div class="fc-grammar"></div>
+    </div>
+    <div class="fc-block">
+      <div class="fc-label">🗣️ 発音・イントネーション添削</div>
+      <div class="fc-pron"></div>
+    </div>
+    ${card.encouragement ? '<div class="fc-encourage"></div>' : ''}
+  `;
+
+  div.querySelector('.fc-utterance').textContent = card.user_utterance || '';
+  div.querySelector('.fc-natural').textContent = card.natural_expression || '';
+  div.querySelector('.fc-grammar').textContent = card.grammar_tip || '';
+  div.querySelector('.fc-pron').textContent = card.pronunciation_tip || '';
+  if (card.encouragement) {
+    div.querySelector('.fc-encourage').textContent = `🌟 ${card.encouragement}`;
+  }
+  return div;
+}
+
+function createBubbleElement(item) {
+  const div = document.createElement('div');
+  div.className = `msg-bubble ${item.role === 'user' ? 'msg-user' : 'msg-ai'}`;
+  const roleSpan = document.createElement('span');
+  roleSpan.className = 'msg-role';
+  const nameSpan = document.createElement('span');
+  nameSpan.textContent = item.role === 'user' ? '🎙️ あなた' : '🧑‍🏫 Gemini コーチ';
+  const timeSpan = document.createElement('span');
+  timeSpan.className = 'msg-time';
+  timeSpan.textContent = item.time || '';
+  roleSpan.appendChild(nameSpan);
+  roleSpan.appendChild(timeSpan);
+  const textNode = document.createTextNode(item.text);
+  div.appendChild(roleSpan);
+  div.appendChild(textNode);
+  return div;
+}
+
+function renderTimeline() {
+  if (el.timelineCountBadge) {
+    el.timelineCountBadge.textContent = String(state.timeline.length);
+  }
+  if (!el.timelineList) return;
+
+  if (state.timeline.length === 0) {
+    el.timelineList.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">💬</div>
+        <h3>リアルタイム会話＆添削タイムライン</h3>
+        <p>
+          「Gemini Live で練習を開始」を押すと、<strong>コーチとの会話のやり取り</strong>と<strong>添削・お助けカード</strong>がここに時系列で流れます。<br />
+          いつでも上下にスクロールして前の英語やアドバイスを読み返せます。
+        </p>
+        <div class="tip-box">
+          🎧 <strong>おすすめ：</strong>イヤホン・ヘッドホンを使うと、自分の声とコーチの声が干渉せず、対話形式のキャッチボールが快適です。
+        </div>
+      </div>`;
+    if (el.timelineJumpBtn) el.timelineJumpBtn.hidden = true;
+    return;
+  }
+
+  el.timelineList.innerHTML = '';
+  for (const entry of state.timeline) {
+    if (entry._entryType === 'msg') {
+      el.timelineList.appendChild(createBubbleElement(entry));
+    } else {
+      el.timelineList.appendChild(createFeedbackOrHelpElement(entry));
+    }
+  }
+
+  if (state.autoScrollTimeline && el.timelinePanel) {
+    el.timelinePanel.scrollTop = el.timelinePanel.scrollHeight;
+    if (el.timelineJumpBtn) el.timelineJumpBtn.hidden = true;
+  } else if (el.timelineJumpBtn) {
+    el.timelineJumpBtn.hidden = false;
+  }
+}
+
 function renderFeedbackCards() {
   el.feedbackCountBadge.textContent = String(state.feedbackCards.length);
   if (state.feedbackCards.length === 0) {
     el.feedbackList.innerHTML = `
       <div class="empty-state">
         <div class="empty-icon">🎯</div>
-        <h3>ここに添削＆お助けカードが表示されます</h3>
-        <p>
-          「Gemini Live で練習を開始」を押して、左の画像を英語で説明してみましょう。<br />
-          対話の中で<strong>より自然な言い換え表現</strong>と<strong>発音のコツ</strong>をカードにまとめます。<br />
-          言葉に詰まったら、声で「〇〇って英語で何て言う？」と聞くか、<strong>「🆘 表現が思いつかない」</strong>ボタンを押してください！
-        </p>
-        <div class="tip-box">
-          🎧 <strong>おすすめ：</strong>イヤホン・ヘッドホンを使うと、自分の声とコーチの声が干渉せず、対話形式のキャッチボールが快適です。
-        </div>
+        <h3>添削＆お助けカード一覧</h3>
+        <p>会話の中で届いた「表現・発音添削カード」と「お助け表現フレーズ」だけがここにまとまります。</p>
       </div>`;
     return;
   }
 
   el.feedbackList.innerHTML = '';
   for (const item of [...state.feedbackCards].reverse()) {
-    if (item._kind === 'phrase_help') {
-      const div = document.createElement('article');
-      div.className = 'phrase-help-card';
-
-      const header = document.createElement('div');
-      header.className = 'ph-header';
-      header.innerHTML = '<span class="ph-badge">💡 お助け表現フレーズ</span>';
-      div.appendChild(header);
-
-      if (item.situation) {
-        const sit = document.createElement('div');
-        sit.className = 'ph-situation';
-        sit.textContent = item.situation;
-        div.appendChild(sit);
-      }
-
-      const list = document.createElement('div');
-      list.className = 'ph-list';
-      for (const p of item.phrases || []) {
-        const row = document.createElement('div');
-        row.className = 'ph-item';
-        const en = document.createElement('div');
-        en.className = 'ph-en';
-        en.textContent = p.english || '';
-        row.appendChild(en);
-
-        if (p.japanese) {
-          const ja = document.createElement('div');
-          ja.className = 'ph-ja';
-          ja.textContent = p.japanese;
-          row.appendChild(ja);
-        }
-        if (p.pronunciation) {
-          const pr = document.createElement('div');
-          pr.className = 'ph-pron';
-          pr.textContent = `🗣️ ${p.pronunciation}`;
-          row.appendChild(pr);
-        }
-        list.appendChild(row);
-      }
-      div.appendChild(list);
-
-      if (item.try_saying) {
-        const tryBox = document.createElement('div');
-        tryBox.className = 'ph-try';
-        tryBox.textContent = `🎙️ まず言ってみよう: "${item.try_saying}"`;
-        div.appendChild(tryBox);
-      }
-
-      el.feedbackList.appendChild(div);
-      continue;
-    }
-
-    const card = item;
-    const expScore = Math.max(0, Math.min(100, Math.round(Number(card.score_expression) || 0)));
-    const pronScore = Math.max(0, Math.min(100, Math.round(Number(card.score_pronunciation) || 0)));
-
-    const div = document.createElement('article');
-    div.className = 'feedback-card';
-    div.innerHTML = `
-      <div class="fc-scores">
-        <div class="score-box">
-          <div class="score-head"><span>表現・文法</span><span class="score-val">${expScore}点</span></div>
-          <div class="score-bar"><div class="score-bar-fill" style="width:${expScore}%;background:#10b981"></div></div>
-        </div>
-        <div class="score-box">
-          <div class="score-head"><span>発音・流暢さ</span><span class="score-val">${pronScore}点</span></div>
-          <div class="score-bar"><div class="score-bar-fill" style="width:${pronScore}%;background:#f59e0b"></div></div>
-        </div>
-      </div>
-      <div class="fc-block">
-        <div class="fc-label">あなたの発話</div>
-        <div class="fc-utterance"></div>
-      </div>
-      <div class="fc-block">
-        <div class="fc-label">✨ より自然な英語表現</div>
-        <div class="fc-natural"></div>
-      </div>
-      <div class="fc-block">
-        <div class="fc-label">📘 文法・語彙のポイント</div>
-        <div class="fc-grammar"></div>
-      </div>
-      <div class="fc-block">
-        <div class="fc-label">🗣️ 発音・イントネーション添削</div>
-        <div class="fc-pron"></div>
-      </div>
-      ${card.encouragement ? '<div class="fc-encourage"></div>' : ''}
-    `;
-
-    div.querySelector('.fc-utterance').textContent = card.user_utterance || '';
-    div.querySelector('.fc-natural').textContent = card.natural_expression || '';
-    div.querySelector('.fc-grammar').textContent = card.grammar_tip || '';
-    div.querySelector('.fc-pron').textContent = card.pronunciation_tip || '';
-    if (card.encouragement) {
-      div.querySelector('.fc-encourage').textContent = `🌟 ${card.encouragement}`;
-    }
-
-    el.feedbackList.appendChild(div);
+    el.feedbackList.appendChild(createFeedbackOrHelpElement(item));
   }
 }
 
 function renderTranscripts() {
+  // 1. Right-hand Transcript-only panel
   if (state.transcripts.length === 0) {
     el.transcriptList.innerHTML = `
       <div class="empty-state">
-        <div class="empty-icon">💬</div>
+        <div class="empty-icon">🗣️</div>
         <h3>リアルタイム会話ログ</h3>
-        <p>セッションを開始すると、あなたの発話と Gemini Live コーチの返答がリアルタイムで文字起こしされます。</p>
+        <p>セッションを開始すると、あなたの発話と Gemini コーチの返答がここに流れ、自由にスクロールして確認できます。</p>
       </div>`;
-    return;
+    if (el.transcriptJumpBtn) el.transcriptJumpBtn.hidden = true;
+  } else {
+    el.transcriptList.innerHTML = '';
+    for (const item of state.transcripts) {
+      el.transcriptList.appendChild(createBubbleElement(item));
+    }
+    if (state.autoScrollTranscript && el.transcriptPanel) {
+      el.transcriptPanel.scrollTop = el.transcriptPanel.scrollHeight;
+      if (el.transcriptJumpBtn) el.transcriptJumpBtn.hidden = true;
+    } else if (el.transcriptJumpBtn) {
+      el.transcriptJumpBtn.hidden = false;
+    }
   }
 
-  el.transcriptList.innerHTML = '';
-  for (const item of state.transcripts) {
-    const div = document.createElement('div');
-    div.className = `msg-bubble ${item.role === 'user' ? 'msg-user' : 'msg-ai'}`;
-    const roleSpan = document.createElement('span');
-    roleSpan.className = 'msg-role';
-    roleSpan.textContent = item.role === 'user' ? 'あなた' : 'Gemini Live コーチ';
-    const textNode = document.createTextNode(item.text);
-    div.appendChild(roleSpan);
-    div.appendChild(textNode);
-    el.transcriptList.appendChild(div);
+  // 2. Inline scrollable chat box right under the scene image
+  if (el.inlineChatScroll) {
+    if (state.transcripts.length === 0) {
+      el.inlineChatScroll.innerHTML = `
+        <div class="inline-chat-placeholder">
+          セッションを開始すると、ここにもコーチとあなたの会話がリアルタイムで流れ、指やマウスで上下にスクロールして読み返せます。
+        </div>`;
+      if (el.inlineScrollBottomBtn) el.inlineScrollBottomBtn.hidden = true;
+    } else {
+      el.inlineChatScroll.innerHTML = '';
+      for (const item of state.transcripts) {
+        el.inlineChatScroll.appendChild(createBubbleElement(item));
+      }
+      if (state.autoScrollInline) {
+        el.inlineChatScroll.scrollTop = el.inlineChatScroll.scrollHeight;
+        if (el.inlineScrollBottomBtn) el.inlineScrollBottomBtn.hidden = true;
+      } else if (el.inlineScrollBottomBtn) {
+        el.inlineScrollBottomBtn.hidden = false;
+      }
+    }
   }
-  el.transcriptPanel.scrollTop = el.transcriptPanel.scrollHeight;
 }
 
 function appendTranscript(role, deltaText) {
   if (!deltaText) return;
   const key = role === 'user' ? 'activeUserBubbleIdx' : 'activeAiBubbleIdx';
+  const tlKey = role === 'user' ? 'activeTimelineUserIdx' : 'activeTimelineAiIdx';
+  const tStr = nowTimeStr();
+
   if (state[key] === null || state.transcripts[state[key]]?.role !== role) {
-    state.transcripts.push({ role, text: deltaText });
+    state.transcripts.push({ role, text: deltaText, time: tStr });
     state[key] = state.transcripts.length - 1;
   } else {
     state.transcripts[state[key]].text += deltaText;
   }
+
+  if (state[tlKey] === null || state.timeline[state[tlKey]]?.role !== role || state.timeline[state[tlKey]]?._entryType !== 'msg') {
+    state.timeline.push({ _entryType: 'msg', role, text: deltaText, time: tStr });
+    state[tlKey] = state.timeline.length - 1;
+  } else {
+    state.timeline[state[tlKey]].text += deltaText;
+  }
+
   renderTranscripts();
+  renderTimeline();
 }
 
 function updateConnectionUI(status, detail = '') {
@@ -523,29 +632,42 @@ const liveClient = new GeminiLiveCoachClient({
   },
   onInputTranscript: (text) => {
     state.activeAiBubbleIdx = null;
+    state.activeTimelineAiIdx = null;
     appendTranscript('user', text);
   },
   onOutputTranscript: (text) => {
     state.activeUserBubbleIdx = null;
+    state.activeTimelineUserIdx = null;
     appendTranscript('ai', text);
   },
   onTurnComplete: () => {
     audioManager.flushPlayback();
     state.activeUserBubbleIdx = null;
     state.activeAiBubbleIdx = null;
+    state.activeTimelineUserIdx = null;
+    state.activeTimelineAiIdx = null;
   },
   onInterrupted: () => {
     audioManager.clearPlaybackQueue();
     state.activeAiBubbleIdx = null;
+    state.activeTimelineAiIdx = null;
   },
   onFeedbackCard: (card) => {
-    state.feedbackCards.push({ ...card, _kind: 'feedback' });
+    const entry = { ...card, _kind: 'feedback', _entryType: 'card', _time: nowTimeStr() };
+    state.feedbackCards.push(entry);
+    state.timeline.push(entry);
+    state.activeTimelineAiIdx = null;
     renderFeedbackCards();
+    renderTimeline();
     showToast('✨ 新しい表現・発音添削カードが届きました');
   },
   onPhraseHelp: (help) => {
-    state.feedbackCards.push({ ...help, _kind: 'phrase_help' });
+    const entry = { ...help, _kind: 'phrase_help', _entryType: 'card', _time: nowTimeStr() };
+    state.feedbackCards.push(entry);
+    state.timeline.push(entry);
+    state.activeTimelineAiIdx = null;
     renderFeedbackCards();
+    renderTimeline();
     showToast('💡 お助け表現フレーズが届きました');
   },
   onError: (msg) => {
@@ -563,10 +685,17 @@ async function startSession() {
   try {
     state.feedbackCards = [];
     state.transcripts = [];
+    state.timeline = [];
     state.activeUserBubbleIdx = null;
     state.activeAiBubbleIdx = null;
+    state.activeTimelineUserIdx = null;
+    state.activeTimelineAiIdx = null;
+    state.autoScrollInline = true;
+    state.autoScrollTimeline = true;
+    state.autoScrollTranscript = true;
     renderFeedbackCards();
     renderTranscripts();
+    renderTimeline();
 
     updateConnectionUI('connecting');
     audioManager.ensurePlayContext();
@@ -620,9 +749,15 @@ function selectScene(sceneId) {
   state.currentSceneId = sceneId;
   state.feedbackCards = [];
   state.transcripts = [];
+  state.timeline = [];
+  state.activeUserBubbleIdx = null;
+  state.activeAiBubbleIdx = null;
+  state.activeTimelineUserIdx = null;
+  state.activeTimelineAiIdx = null;
   renderScene();
   renderFeedbackCards();
   renderTranscripts();
+  renderTimeline();
 }
 
 // On-demand AI Image Generation for current scene using user's Gemini API key
@@ -798,6 +933,7 @@ el.quickChips.forEach((btn) => {
     if (prompt && state.isConnected) {
       appendTranscript('user', `[リクエスト] ${btn.textContent.trim()}`);
       state.activeUserBubbleIdx = null;
+      state.activeTimelineUserIdx = null;
       liveClient.sendText(prompt);
     }
   });
@@ -809,6 +945,7 @@ el.textForm.addEventListener('submit', (e) => {
   if (!txt || !state.isConnected) return;
   appendTranscript('user', txt);
   state.activeUserBubbleIdx = null;
+  state.activeTimelineUserIdx = null;
   liveClient.sendText(txt);
   el.textInput.value = '';
 });
@@ -844,10 +981,70 @@ el.toggleHintBtn.addEventListener('click', () => {
   el.toggleHintBtn.textContent = state.hintVisible ? '隠す' : 'ヒントを見る';
 });
 
+if (el.toggleInlineChatBtn) {
+  el.toggleInlineChatBtn.addEventListener('click', () => {
+    state.inlineChatVisible = !state.inlineChatVisible;
+    el.inlineChatScroll.hidden = !state.inlineChatVisible;
+    if (!state.inlineChatVisible && el.inlineScrollBottomBtn) {
+      el.inlineScrollBottomBtn.hidden = true;
+    }
+    el.toggleInlineChatBtn.textContent = state.inlineChatVisible ? '隠す' : '表示';
+  });
+}
+
+if (el.inlineChatScroll) {
+  el.inlineChatScroll.addEventListener('scroll', () => {
+    state.autoScrollInline = isNearBottom(el.inlineChatScroll, 36);
+    if (state.autoScrollInline && el.inlineScrollBottomBtn) {
+      el.inlineScrollBottomBtn.hidden = true;
+    }
+  });
+}
+if (el.inlineScrollBottomBtn) {
+  el.inlineScrollBottomBtn.addEventListener('click', () => {
+    state.autoScrollInline = true;
+    el.inlineChatScroll.scrollTop = el.inlineChatScroll.scrollHeight;
+    el.inlineScrollBottomBtn.hidden = true;
+  });
+}
+
+if (el.timelinePanel) {
+  el.timelinePanel.addEventListener('scroll', () => {
+    state.autoScrollTimeline = isNearBottom(el.timelinePanel, 64);
+    if (state.autoScrollTimeline && el.timelineJumpBtn) {
+      el.timelineJumpBtn.hidden = true;
+    }
+  });
+}
+if (el.timelineJumpBtn) {
+  el.timelineJumpBtn.addEventListener('click', () => {
+    state.autoScrollTimeline = true;
+    el.timelinePanel.scrollTop = el.timelinePanel.scrollHeight;
+    el.timelineJumpBtn.hidden = true;
+  });
+}
+
+if (el.transcriptPanel) {
+  el.transcriptPanel.addEventListener('scroll', () => {
+    state.autoScrollTranscript = isNearBottom(el.transcriptPanel, 64);
+    if (state.autoScrollTranscript && el.transcriptJumpBtn) {
+      el.transcriptJumpBtn.hidden = true;
+    }
+  });
+}
+if (el.transcriptJumpBtn) {
+  el.transcriptJumpBtn.addEventListener('click', () => {
+    state.autoScrollTranscript = true;
+    el.transcriptPanel.scrollTop = el.transcriptPanel.scrollHeight;
+    el.transcriptJumpBtn.hidden = true;
+  });
+}
+
 el.tabBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
     const tab = btn.dataset.tab;
     el.tabBtns.forEach((b) => b.classList.toggle('active', b === btn));
+    if (el.timelinePanel) el.timelinePanel.classList.toggle('active', tab === 'timeline');
     el.feedbackPanel.classList.toggle('active', tab === 'feedback');
     el.transcriptPanel.classList.toggle('active', tab === 'transcript');
   });
@@ -985,6 +1182,7 @@ async function init() {
   renderScene();
   renderFeedbackCards();
   renderTranscripts();
+  renderTimeline();
 }
 
 init();
