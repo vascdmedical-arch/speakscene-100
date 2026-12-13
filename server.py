@@ -220,6 +220,43 @@ class SpeakSceneHandler(SimpleHTTPRequestHandler):
                 self._send_json({"error": str(exc)}, status=500)
             return
 
+        if self.path == "/api/save-vault":
+            # Localhost-only endpoint to write encrypted AES-GCM vault JSON (never plaintext key)
+            is_proxied = bool(
+                self.headers.get("X-Forwarded-For")
+                or self.headers.get("Tailscale-Funnel-Request")
+            )
+            client_ip = self.client_address[0] if self.client_address else ""
+            if is_proxied or client_ip not in ("127.0.0.1", "::1"):
+                self._send_json({"error": "Forbidden"}, status=403)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 16384:
+                    self._send_json({"error": "Invalid size"}, status=400)
+                    return
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                for req_field in ("v", "salt", "iv", "ct"):
+                    if req_field not in payload:
+                        self._send_json({"error": f"Missing {req_field}"}, status=400)
+                        return
+                vault_out = {
+                    "v": int(payload["v"]),
+                    "iter": int(payload.get("iter", 120000)),
+                    "salt": str(payload["salt"]),
+                    "iv": str(payload["iv"]),
+                    "ct": str(payload["ct"]),
+                }
+                assets_dir = ROOT / "assets"
+                assets_dir.mkdir(parents=True, exist_ok=True)
+                (assets_dir / "vault.json").write_text(
+                    json.dumps(vault_out, indent=2) + "\n", encoding="utf-8"
+                )
+                self._send_json({"ok": True})
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=500)
+            return
+
         self._send_json({"error": "Not found"}, status=404)
 
 

@@ -1040,7 +1040,15 @@ body {
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
 }
 
+.modal-sm { max-width: 400px; }
 .modal-md { max-width: 520px; }
+
+.passcode-input {
+  text-align: center;
+  font-size: 1.25rem !important;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
 .modal-xl { max-width: 1180px; height: 88vh; }
 
 .modal-header {

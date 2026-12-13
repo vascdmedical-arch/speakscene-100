@@ -1,7 +1,8 @@
 import { CATEGORIES, SCENES, getCategoryMeta } from './scenes.js';
-import { AudioIOManager } from './audio.js?v=8';
-import { GeminiLiveCoachClient, imageElementToJpegBase64 } from './liveClient.js?v=8';
-import { generateQrSvg } from './qrcode.js?v=8';
+import { AudioIOManager } from './audio.js?v=9';
+import { GeminiLiveCoachClient, imageElementToJpegBase64 } from './liveClient.js?v=9';
+import { generateQrSvg } from './qrcode.js?v=9';
+import { decryptApiKeyFromVault, encryptApiKeyToVault } from './vault.js?v=9';
 
 const PUBLIC_PAGES_URL = 'https://vascdmedical-arch.github.io/speakscene-100/';
 
@@ -42,6 +43,8 @@ const state = {
   galleryStatus: 'all',
   gallerySearch: '',
   isGeneratingImage: false,
+  encryptedVault: null,
+  pendingStartAfterUnlock: false,
 };
 
 // DOM references
@@ -111,6 +114,11 @@ const el = {
   statusFilterSelect: document.getElementById('statusFilterSelect'),
   galleryGrid: document.getElementById('galleryGrid'),
   settingsModal: document.getElementById('settingsModal'),
+  unlockModal: document.getElementById('unlockModal'),
+  closeUnlockBtn: document.getElementById('closeUnlockBtn'),
+  unlockForm: document.getElementById('unlockForm'),
+  passcodeInput: document.getElementById('passcodeInput'),
+  switchToManualKeyBtn: document.getElementById('switchToManualKeyBtn'),
   closeSettingsBtn: document.getElementById('closeSettingsBtn'),
   cancelSettingsBtn: document.getElementById('cancelSettingsBtn'),
   settingsForm: document.getElementById('settingsForm'),
@@ -118,6 +126,10 @@ const el = {
   modelSelect: document.getElementById('modelSelect'),
   voiceSelect: document.getElementById('voiceSelect'),
   coachModeSelect: document.getElementById('coachModeSelect'),
+  localVaultBuilderGroup: document.getElementById('localVaultBuilderGroup'),
+  vaultPassInput: document.getElementById('vaultPassInput'),
+  saveVaultBtn: document.getElementById('saveVaultBtn'),
+  vaultSaveStatus: document.getElementById('vaultSaveStatus'),
   lightboxModal: document.getElementById('lightboxModal'),
   closeLightboxBtn: document.getElementById('closeLightboxBtn'),
   lightboxImage: document.getElementById('lightboxImage'),
@@ -271,6 +283,22 @@ async function fetchServerMetadata() {
   // 3. Merge any AI images generated in-browser and saved in IndexedDB
   const cached = await loadCachedAiImagesFromIDB();
   state.aiImagesMap = { ...state.aiImagesMap, ...cached };
+
+  // 4. Check for encrypted passcode vault (assets/vault.json)
+  try {
+    const vRes = await fetch(`assets/vault.json?t=${Date.now()}`);
+    if (vRes.ok) {
+      const ct = vRes.headers.get('content-type') || '';
+      if (ct.includes('application/json')) {
+        const vData = await vRes.json();
+        if (vData && vData.ct && vData.salt && vData.iv) {
+          state.encryptedVault = vData;
+        }
+      }
+    }
+  } catch {
+    // no vault yet
+  }
 
   if (!state.settings.apiKey && (location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
     try {
@@ -681,8 +709,21 @@ const liveClient = new GeminiLiveCoachClient({
   },
 });
 
+function openUnlockModal(autoStartAfter = false) {
+  state.pendingStartAfterUnlock = autoStartAfter;
+  if (el.passcodeInput) el.passcodeInput.value = '';
+  if (el.unlockModal) {
+    el.unlockModal.hidden = false;
+    setTimeout(() => el.passcodeInput?.focus(), 60);
+  }
+}
+
 async function startSession() {
   if (!state.settings.apiKey) {
+    if (state.encryptedVault) {
+      openUnlockModal(true);
+      return;
+    }
     showToast('まず設定から Gemini API キーを入力してください');
     openSettingsModal();
     return;
@@ -907,6 +948,10 @@ function openSettingsModal() {
   el.modelSelect.value = validModels.includes(state.settings.model) ? state.settings.model : 'auto';
   el.voiceSelect.value = state.settings.voiceName || 'Kore';
   el.coachModeSelect.value = state.settings.coachMode || 'bilingual';
+  if (el.localVaultBuilderGroup) {
+    const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+    el.localVaultBuilderGroup.hidden = !isLocal;
+  }
   el.settingsModal.hidden = false;
 }
 
@@ -1215,6 +1260,73 @@ el.copyMobileUrlBtn.addEventListener('click', async () => {
   }
 });
 
+if (el.closeUnlockBtn) {
+  el.closeUnlockBtn.addEventListener('click', () => {
+    el.unlockModal.hidden = true;
+    state.pendingStartAfterUnlock = false;
+  });
+}
+if (el.switchToManualKeyBtn) {
+  el.switchToManualKeyBtn.addEventListener('click', () => {
+    el.unlockModal.hidden = true;
+    state.pendingStartAfterUnlock = false;
+    openSettingsModal();
+  });
+}
+if (el.unlockForm) {
+  el.unlockForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pass = el.passcodeInput?.value || '';
+    try {
+      const apiKey = await decryptApiKeyFromVault(state.encryptedVault, pass);
+      state.settings.apiKey = apiKey;
+      saveSettings();
+      el.unlockModal.hidden = true;
+      showToast('🔓 ロックを解除しました！次回以降はこの端末で入力不要です', 4000);
+      if (state.pendingStartAfterUnlock) {
+        state.pendingStartAfterUnlock = false;
+        startSession();
+      }
+    } catch (err) {
+      showToast(err.message || 'パスワードが正しくありません', 3500);
+      el.passcodeInput?.select();
+    }
+  });
+}
+
+if (el.saveVaultBtn) {
+  el.saveVaultBtn.addEventListener('click', async () => {
+    const keyToEncrypt = (el.apiKeyInput?.value || state.settings.apiKey || '').trim();
+    const pass = (el.vaultPassInput?.value || '').trim();
+    if (!keyToEncrypt) {
+      if (el.vaultSaveStatus) el.vaultSaveStatus.textContent = '⚠️ 上の欄に Gemini API キーを入力してください。';
+      showToast('APIキーが未入力です');
+      return;
+    }
+    if (!pass) {
+      if (el.vaultSaveStatus) el.vaultSaveStatus.textContent = '⚠️ パスワードを入力してください。';
+      return;
+    }
+    try {
+      const vault = await encryptApiKeyToVault(keyToEncrypt, pass);
+      const res = await fetch('/api/save-vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(vault),
+      });
+      if (res.ok) {
+        state.encryptedVault = vault;
+        if (el.vaultSaveStatus) el.vaultSaveStatus.textContent = '✅ 暗号化ファイル (vault.json) を作成しました！';
+        showToast('🔐 パスワード暗号化ファイルを保存しました！');
+      } else {
+        if (el.vaultSaveStatus) el.vaultSaveStatus.textContent = `⚠️ 保存エラー (HTTP ${res.status})`;
+      }
+    } catch (err) {
+      if (el.vaultSaveStatus) el.vaultSaveStatus.textContent = `⚠️ ${err.message}`;
+    }
+  });
+}
+
 el.openSettingsBtn.addEventListener('click', openSettingsModal);
 el.closeSettingsBtn.addEventListener('click', () => {
   el.settingsModal.hidden = true;
@@ -1258,6 +1370,9 @@ async function init() {
   renderTimeline();
   if (importedFromQr) {
     showToast('🔑 APIキーを自動で引き継ぎました！すぐ練習を開始できます', 4500);
+  } else if (!state.settings.apiKey && state.encryptedVault) {
+    // Prompt passcode modal right away on a new phone so user just types 2272 / PW2272!
+    openUnlockModal(false);
   }
 }
 

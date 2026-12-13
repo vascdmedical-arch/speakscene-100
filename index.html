@@ -257,6 +257,35 @@
     </div>
   </div>
 
+  <!-- Passcode Unlock Modal -->
+  <div id="unlockModal" class="modal-backdrop" hidden>
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2>🔐 パスワードでロック解除</h2>
+        <button id="closeUnlockBtn" class="icon-btn" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <form id="unlockForm" class="settings-form">
+        <p class="form-help">
+          APIキーを入力する代わりに、設定済みの短いパスワードを入力するだけでこのスマホですぐ使えます（初回のみ）。
+        </p>
+        <div class="form-group">
+          <label for="passcodeInput">パスワード</label>
+          <input
+            id="passcodeInput"
+            type="password"
+            placeholder="パスワードを入力..."
+            autocomplete="off"
+            class="passcode-input"
+          />
+        </div>
+        <div class="modal-footer" style="justify-content:space-between;align-items:center">
+          <button id="switchToManualKeyBtn" class="link-btn" type="button">APIキーを直接入力する</button>
+          <button class="btn btn-primary" type="submit">🔓 ロック解除</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Settings Modal -->
   <div id="settingsModal" class="modal-backdrop" hidden>
     <div class="modal modal-md">
@@ -303,6 +332,17 @@
             <option value="gentle_en">やさしい英語リアクション＋指示・解説は日本語</option>
             <option value="strict">すべて英語（上級者向け）</option>
           </select>
+        </div>
+
+        <div id="localVaultBuilderGroup" class="form-group" hidden>
+          <label for="vaultPassInput">🔐 全端末共通パスワード設定（ローカル管理用）</label>
+          <div style="display:flex;gap:8px">
+            <input id="vaultPassInput" type="password" placeholder="例: 2272" autocomplete="off" style="flex:1" />
+            <button id="saveVaultBtn" class="btn btn-secondary" type="button">暗号化して保存</button>
+          </div>
+          <p id="vaultSaveStatus" class="form-help">
+            APIキーをAES-256暗号化して保存します（他のスマホでパスワードだけで使えるようになります）。
+          </p>
         </div>
 
         <div class="modal-footer">
@@ -359,6 +399,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="src/app.js?v=8"></script>
+  <script type="module" src="src/app.js?v=10"></script>
 </body>
 </html>
